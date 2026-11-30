@@ -1,3 +1,5 @@
+import { toUpperCaseDescription } from "@/lib/utils";
+
 export interface ProductOverviewRow {
   label: string;
   value: string;
@@ -15,7 +17,7 @@ export function ProductOverviewTab({
 }) {
   return (
     <div>
-      {description && <p className="mb-5 max-w-3xl text-ink/80">{description}</p>}
+      {description && <p className="mb-5 max-w-3xl text-ink/80">{toUpperCaseDescription(description)}</p>}
       {rows.length ? (
         <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
           {rows.map((row) => (

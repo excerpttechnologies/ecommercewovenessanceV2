@@ -9,7 +9,7 @@ import { buttonClass } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Price } from "@/components/ui/price";
 import { useUi } from "@/store/ui";
-import { cn } from "@/lib/utils";
+import { cn, toUpperCaseDescription } from "@/lib/utils";
 import { QtyStepper } from "./qty-stepper";
 import { RemoveLineButton } from "./remove-line-button";
 import { formatMoney } from "@/lib/currency";
@@ -76,7 +76,7 @@ export function CartDrawer() {
         <ul key={open ? "open" : "closed"} className="we-stagger divide-y divide-line px-5">
           {lines.map((l, index) => {
             const removing = isRemoving(l.sku);
-            const description = (l.product.printDescription ?? (l.product.isBarcodeLabel ? "" : l.product.description))?.trim();
+            const description = toUpperCaseDescription((l.product.printDescription ?? (l.product.isBarcodeLabel ? "" : l.product.description))?.trim());
             return (
               <li key={l.sku} className={cn("flex gap-4 py-4", removing && "we-cart-line-out")}>
                 <Link href={`/products/${l.product.slug}`} onClick={() => setOpen(false)} className="relative h-28 w-20 shrink-0 overflow-hidden rounded-lg bg-line">

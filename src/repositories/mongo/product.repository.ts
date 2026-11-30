@@ -8,7 +8,7 @@ import {
   ERP_BARCODE_COLLECTIONS,
   PRODUCT_FIELDS as P,
   PRODUCT_FILTER_FIELDS,
-  _TRUTHY_VALUES,
+  TRUTHY_VALUES,
   categoryRefValue,
   mapProduct,
   productSort,
@@ -326,15 +326,6 @@ export class MongoProductRepository implements ProductRepository {
         if (params.category && !new RegExp(`^${escapeRegex(params.category)}$`, "i").test(productCategory)) {
           return { items: [], total: 0, page: 1, limit, pages: 0 };
         }
-        if (params.filters?.fabric?.length && exactEcomByBarcode?.byFabric) {
-          const fabricMatches = params.filters.fabric.some((f) => {
-            const fabricValue = Array.isArray(exactEcomByBarcode.byFabric) ? exactEcomByBarcode.byFabric : [exactEcomByBarcode.byFabric];
-            return fabricValue.includes(f);
-          });
-          if (!fabricMatches) {
-            return { items: [], total: 0, page: 1, limit, pages: 0 };
-          }
-        }
 
         const inStockLabels = exactBarcodeLabels.filter((l) => String(l[B.status] ?? "").toUpperCase() === "IN_STOCK");
         const bQty = inStockLabels.reduce((sum, l) => sum + (Number(l[B.qty]) || Number(l[B.qtyText]) || 0), 0);
@@ -406,17 +397,9 @@ export class MongoProductRepository implements ProductRepository {
       }).toArray();
 
       if (exactCodeEcomDocs.length > 0) {
-        let filteredEcom = exactCodeEcomDocs;
-        if (params.category) {
-          filteredEcom = filteredEcom.filter((p) => new RegExp(`^${escapeRegex(params.category!)}$`, "i").test(p.productType || ""));
-        }
-        if (params.filters?.fabric?.length) {
-          filteredEcom = filteredEcom.filter((p) => {
-            if (!p.byFabric) return false;
-            const fabricValues = Array.isArray(p.byFabric) ? p.byFabric : [p.byFabric];
-            return params.filters!.fabric!.some((f) => fabricValues.includes(f));
-          });
-        }
+        const filteredEcom = params.category
+          ? exactCodeEcomDocs.filter((p) => new RegExp(`^${escapeRegex(params.category!)}$`, "i").test(p.productType || ""))
+          : exactCodeEcomDocs;
 
         const codeItems: ProductCard[] = [];
         for (const p of filteredEcom) {
@@ -550,27 +533,6 @@ export class MongoProductRepository implements ProductRepository {
 
     if (params.category) {
       ecomFilter.productType = new RegExp(`^${escapeRegex(params.category)}$`, "i");
-    }
-    if (params.filters?.fabric?.length) {
-      ecomFilter.byFabric = { $in: params.filters.fabric };
-    }
-    if (params.filters?.weave?.length) {
-      ecomFilter.byWeave = { $in: params.filters.weave };
-    }
-    if (params.filters?.craft?.length) {
-      ecomFilter.byCraft = { $in: params.filters.craft };
-    }
-    if (params.filters?.occasion?.length) {
-      ecomFilter.byOccasion = { $in: params.filters.occasion };
-    }
-    if (params.filters?.color?.length) {
-      ecomFilter.byColour = { $in: params.filters.color };
-    }
-    if (params.filters?.motif?.length) {
-      ecomFilter.byMotif = { $in: params.filters.motif };
-    }
-    if (params.filters?.border?.length) {
-      ecomFilter.byBorder = { $in: params.filters.border };
     }
     if (params.newArrivals) {
       ecomFilter.$and = [
@@ -777,49 +739,20 @@ export class MongoProductRepository implements ProductRepository {
 
     if (conn.db) {
       try {
-        /* Master names can live in two places: the built-in classification
-           collections (byweave/byfabric - what /admin/ecommerce/by-fabric
-           writes) and ecommercefiltervalues (what the slug-based custom
-           filter masters under /admin/ecommerce/filters/* write, e.g.
-           by-fabrics). Union both so an ERP master add shows up here without
-           a second list to maintain. Names are deduped case-insensitively. */
-        const masterNames = async (col: string, customKeys: RegExp[]) => {
-          const seen = new Set<string>();
-          const names: string[] = [];
-          const push = (n: unknown) => {
-            const s = String(n || "").trim();
-            const k = s.toLowerCase();
-            if (s && !seen.has(k)) { seen.add(k); names.push(s); }
-          };
-          const builtin = await conn.db!.collection(col)
-            .find({ isActive: { $ne: false } }).limit(100).toArray();
-          builtin.forEach((r) => push(r.name || r._id));
-          const custom = await conn.db!.collection("ecommercefiltervalues")
-            .find({
-              isActive: { $ne: false },
-              $or: [
-                { filterKey: { $in: customKeys } },
-                { type: { $in: customKeys } },
-              ],
-            }).limit(200).toArray();
-          custom.forEach((r) => push(r.name));
-          return names;
-        };
-
-        const weaveNames = await masterNames("byweave", [/weave/i]);
-        if (weaveNames.length) {
+        const weaves = await conn.db.collection("byweave").find({ isActive: { $ne: false } }).limit(50).toArray();
+        if (weaves.length) {
           groups.push({
             key: "weave",
             label: "Weave",
-            options: weaveNames.map((n) => ({ value: n, label: n, count: 1 })),
+            options: weaves.map((w) => ({ value: String(w.name || w._id), label: String(w.name || w._id), count: 1 })),
           });
         }
-        const fabricNames = await masterNames("byfabric", [/fabric/i]);
-        if (fabricNames.length) {
+        const fabrics = await conn.db.collection("byfabric").find({ isActive: { $ne: false } }).limit(50).toArray();
+        if (fabrics.length) {
           groups.push({
             key: "fabric",
             label: "Fabric",
-            options: fabricNames.map((n) => ({ value: n, label: n, count: 1 })),
+            options: fabrics.map((f) => ({ value: String(f.name || f._id), label: String(f.name || f._id), count: 1 })),
           });
         }
       } catch {
@@ -838,8 +771,8 @@ export class MongoProductRepository implements ProductRepository {
 
   private async erpGetBySku(sku: string, options?: { skipCache?: boolean }): Promise<Product | null> {
     if (!sku) return null;
-    const cleanSku = String(sku).trim();
-    const upperSku = cleanSku.toUpperCase();
+    const cleanSku = String(sku).trim().toUpperCase();
+    const upperSku = cleanSku;
     const fetchFresh = async () => {
       const conn = await this.conn();
       if (!conn.db) return null;
@@ -1243,14 +1176,7 @@ return this.hydrate(products);
   async list(params: ProductListParams): Promise<Paginated<ProductCard>> {
     if (await this.isErpMode()) {
       if (!params.q?.trim()) {
-        const fabricKey = params.filters?.fabric?.sort().join(",") ?? "";
-        const weaveKey = params.filters?.weave?.sort().join(",") ?? "";
-        const craftKey = params.filters?.craft?.sort().join(",") ?? "";
-        const occasionKey = params.filters?.occasion?.sort().join(",") ?? "";
-        const colorKey = params.filters?.color?.sort().join(",") ?? "";
-        const motifKey = params.filters?.motif?.sort().join(",") ?? "";
-        const borderKey = params.filters?.border?.sort().join(",") ?? "";
-        const cacheKey = `erp:list:${params.category ?? "all"}:${params.page ?? 1}:${params.limit ?? 24}:${params.sort ?? "default"}:${params.inStock ? 1 : 0}:${params.priceMin ?? ""}:${params.priceMax ?? ""}:${fabricKey}:${weaveKey}:${craftKey}:${occasionKey}:${colorKey}:${motifKey}:${borderKey}`;
+        const cacheKey = `erp:list:${params.category ?? "all"}:${params.page ?? 1}:${params.limit ?? 24}:${params.sort ?? "default"}:${params.inStock ? 1 : 0}:${params.priceMin ?? ""}:${params.priceMax ?? ""}`;
         return cached(cacheKey, 60_000, () => this.erpList(params));
       }
       return this.erpList(params);

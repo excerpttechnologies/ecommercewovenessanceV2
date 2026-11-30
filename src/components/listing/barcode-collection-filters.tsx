@@ -66,14 +66,19 @@ function useFilterUrl() {
   return { sp, update, updateMany, clearAll };
 }
 
-type Choice = { key: string; label: string; options: FacetOption[] };
+type Choice = {
+  key: string;
+  label: string;
+  options: FacetOption[];
+  selectionMode?: "single" | "multiple";
+  placement?: "filter" | "sidebar" | "both";
+};
 
 /**
- * The customer-facing sidebar keeps exactly two groups: Category and Price.
- * Category uses the ERP group facet, which is the real category of each piece
- * and carries live product counts; every other facet stays out of the UI.
+ * Category is always available. Attribute filters are rendered from the active
+ * filter configuration published by the ERP Product Type.
  */
-function facetChoices(facets: BarcodeFacets): Choice[] {
+function facetChoices(facets: BarcodeFacets, placement: "filter" | "sidebar"): Choice[] {
   const categories = [...(facets.group ?? [])]
     .sort((a, b) => b.count - a.count)
     .map((option) => ({ ...option, label: formatCategoryDisplayName(option.label) }));
@@ -84,6 +89,27 @@ function facetChoices(facets: BarcodeFacets): Choice[] {
       label: "Category",
       options: categories,
     },
+    ...(facets.configuredFilters ?? []).flatMap((filter) => {
+      const options = facets[filter.key] ?? [];
+      if (!options.length || (filter.placement && filter.placement !== "both" && filter.placement !== placement)) return [];
+      return [{
+        key: filter.key,
+        label: filter.label,
+        options,
+        selectionMode: filter.selectionMode,
+        placement: filter.placement,
+      }];
+    }),
+    ...(facets.dynamicFilters ?? []).flatMap((filter) => {
+      if (!filter.options.length || (filter.placement !== "both" && filter.placement !== placement)) return [];
+      return [{
+        key: filter.key,
+        label: filter.label,
+        options: filter.options,
+        selectionMode: filter.selectionMode,
+        placement: filter.placement,
+      }];
+    }),
   ];
 }
 
@@ -208,9 +234,20 @@ function FilterBody({
         </button>
       </form>
 
-      {choices.map(({ key, label, options }) => {
+      {choices.map(({ key, label, options, selectionMode }) => {
         const current = sp.get(key) ?? "";
+        const selected = current.split(",").filter(Boolean);
         const allLabel = label === "Category" ? "All categories" : `All ${label.toLowerCase()}`;
+        const choose = (value: string) => {
+          if (selectionMode !== "multiple") {
+            update(key, current === value ? "" : value);
+            return;
+          }
+          const next = selected.includes(value)
+            ? selected.filter((item) => item !== value)
+            : [...selected, value];
+          update(key, next.join(","));
+        };
         return (
           <FilterGroup key={key} title={label} defaultOpen>
             <ul className="space-y-0.5">
@@ -218,7 +255,7 @@ function FilterBody({
                 <OptionRow
                   label={allLabel}
                   count={total}
-                  active={!current}
+                  active={!selected.length}
                   onClick={() => update(key, "")}
                 />
               </li>
@@ -227,8 +264,8 @@ function FilterBody({
                   <OptionRow
                     label={option.label}
                     count={option.count}
-                    active={current === option.value}
-                    onClick={() => update(key, current === option.value ? "" : option.value)}
+                    active={selected.includes(option.value)}
+                    onClick={() => choose(option.value)}
                   />
                 </li>
               ))}
@@ -245,7 +282,7 @@ function FilterBody({
 /** Desktop (lg+) filter column beside the product grid; small screens use the drawer instead. */
 export function BarcodeFilterSidebar({ facets }: Props) {
   const { sp, clearAll } = useFilterUrl();
-  const choices = facetChoices(facets);
+  const choices = facetChoices(facets, "sidebar");
   const activeCount = [
     ...PRICE_KEYS,
     ...choices.map((choice) => choice.key),
@@ -292,7 +329,7 @@ export function BarcodeCollectionFilters({ facets }: Props) {
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
 
-  const choices = facetChoices(facets);
+  const choices = facetChoices(facets, "filter");
   const activeCount = [
     ...PRICE_KEYS,
     ...choices.map((choice) => choice.key),

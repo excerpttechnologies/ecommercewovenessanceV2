@@ -292,6 +292,11 @@ const toSearchParams = (sp: SP) => {
 };
 const firstParam = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] : value;
 const allParams = (value: string | string[] | undefined) => Array.isArray(value) ? value : value ? [value] : undefined;
+const dynamicFilterParams = (sp: SP): Record<string, string | string[]> => Object.fromEntries(
+  Object.entries(sp)
+    .filter(([key, value]) => key.startsWith("filter_") && value != null && value !== "")
+    .map(([key, value]) => [key, value!]),
+);
 // NEW (price filter): whole-rupee number from the URL, or undefined when missing/invalid.
 const numParam = (value: string | string[] | undefined) => {
   const raw = firstParam(value);
@@ -373,7 +378,7 @@ const FILTER_ONLY_KEYS = ["q", "group", "business", "status", "uomType", "subgro
  */
 function listingIndexing(slug: string, sp: SP, title: string, description: string, image?: string): Metadata {
   const page = pageNumber(sp);
-  const narrowed = NARROWING_KEYS.some((k) => firstParam(sp[k]));
+  const narrowed = NARROWING_KEYS.some((k) => firstParam(sp[k])) || Object.keys(sp).some((key) => key.startsWith("filter_") && Boolean(firstParam(sp[key])));
   const canonical = page > 1 && !narrowed ? `/collections/${slug}?page=${page}` : `/collections/${slug}`;
   const pagedTitle = page > 1 ? `${title} – Page ${page}` : title;
   return {
@@ -435,6 +440,7 @@ export default async function CollectionPage({ params, searchParams }: { params:
       craft: allParams(sp.craft),
       occasion: allParams(sp.occasion),
       color: allParams(sp.color),
+      dynamicFilters: dynamicFilterParams(sp),
       q: firstParam(sp.q),
       // NEW (price filter)
       priceMin: numParam(sp.priceMin),
@@ -517,7 +523,10 @@ export default async function CollectionPage({ params, searchParams }: { params:
             {result.items.length ? (
               <BarcodeProductGrid items={result.items} collectionSlug={slug} layout={layout} />
             ) : (
-              <EmptyResult newArrivals={slug === "new-arrivals"} filtered={FILTER_ONLY_KEYS.some((k) => firstParam(sp[k]))} />
+              <EmptyResult
+                newArrivals={slug === "new-arrivals"}
+                filtered={FILTER_ONLY_KEYS.some((k) => firstParam(sp[k])) || Object.keys(sp).some((key) => key.startsWith("filter_") && Boolean(firstParam(sp[key])))}
+              />
             )}
             <Suspense><Pagination page={result.page} pages={result.pages} /></Suspense>
             </div>

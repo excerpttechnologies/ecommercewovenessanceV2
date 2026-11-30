@@ -34,7 +34,22 @@ export async function withErpFilterColumns(menu: MenuNode[]): Promise<MenuNode[]
           })),
         }];
       });
-      return { ...top, children: [...columns, ...top.children.filter((child) => child.kind !== "group")] };
+      const dynamicColumns: MenuNode[] = (facets.dynamicFilters ?? []).flatMap((filter) => {
+        if (!filter.options.length || filter.placement === "filter") return [];
+        return [{
+          id: `${top.id}-erp-${filter.key}`,
+          label: filter.label,
+          kind: "group" as const,
+          children: filter.options.map((option, index) => ({
+            id: `${top.id}-erp-${filter.key}-${index + 1}`,
+            label: option.label,
+            kind: "link" as const,
+            href: `/collections/${slug}?${filter.key}=${encodeURIComponent(option.value)}`,
+            children: [],
+          })),
+        }];
+      });
+      return { ...top, children: [...columns, ...dynamicColumns, ...top.children.filter((child) => child.kind !== "group")] };
     } catch (error) {
       console.error("[erp-menu] filter columns unavailable, using the stored menu:", redactMongoUri(String((error as Error)?.message ?? error)));
       return top;

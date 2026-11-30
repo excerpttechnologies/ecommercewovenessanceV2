@@ -183,7 +183,7 @@ import { useState } from "react";
 
 import type { BarcodeProduct } from "@/domain/types";
 import { useCart } from "@/hooks/useCart";
-import { cn, formatINR } from "@/lib/utils";
+import { cn, formatINR, toUpperCaseDescription } from "@/lib/utils";
 import { swatchColor } from "@/lib/colour";
 import { barcodeProductPath } from "@/lib/paths";
 import { WishlistButton } from "./wishlist-button";
@@ -318,7 +318,7 @@ export function BarcodeProductGrid({
 
           // Customer-facing cards show the barcode/code only; item names stay internal.
           const codeLabel = `Code ${item.barcode}`;
-          const printDescription = item.printDescription?.trim() || undefined;
+          const printDescription = toUpperCaseDescription(item.printDescription?.trim()) || undefined;
 
           const colour = item.ecommerce?.attributes?.color;
 

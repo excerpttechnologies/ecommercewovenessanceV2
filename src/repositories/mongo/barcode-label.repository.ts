@@ -631,7 +631,7 @@ import { escapeRegex } from "@/lib/utils";
 import { classificationLabel, loadClassificationNames } from "@/lib/erp-classification-names";
 import { BarcodeLabelModel } from "@/models/erp/barcode-label.model";
 import type { AnyDoc } from "@/models/_util";
-import type { BarcodeFacets, BarcodeListParams, BarcodeProduct, BarcodeSort, FacetOption, Paginated } from "@/domain/types";
+import type { BarcodeDynamicFilterConfig, BarcodeFacets, BarcodeListParams, BarcodeProduct, BarcodeSort, FacetOption, Paginated } from "@/domain/types";
 import type { BarcodeLabelRepository } from "../types";
 
 const MAX_LIMIT = 96;
@@ -692,6 +692,25 @@ function ecommerceClassificationValues(product: AnyDoc, field: EcommerceClassifi
     ...stringValues(product[config.text]),
     ...stringValues(attributes[config.nested]),
   ])];
+}
+
+function isSafeEcommerceField(field: string): boolean {
+  return /^[A-Za-z][A-Za-z0-9_.]*$/.test(field) && field.split(".").every((part) => !part.startsWith("$"));
+}
+
+function ecommerceFieldValues(product: AnyDoc, field: string): string[] {
+  const value = field.split(".").reduce<unknown>((current, part) =>
+    current && typeof current === "object" ? (current as Record<string, unknown>)[part] : undefined,
+  product);
+  return stringValues(value);
+}
+
+function customFilterCollections(filter: BarcodeDynamicFilterConfig): string[] {
+  const configured = filter.collection?.trim();
+  const derived = filter.field.split(".").pop()?.replace(/[^a-z0-9]/gi, "").toLowerCase();
+  return [...new Set([configured, derived, "productclassificationoption"].filter((value): value is string =>
+    Boolean(value && /^[a-z0-9_-]+$/i.test(value)),
+  ))];
 }
 
 /**
@@ -1147,6 +1166,7 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
     query?: string,
     classifications: Partial<Record<EcommerceClassification, string | string[]>> = {},
     businessId?: string,
+    dynamicFilters: { field: string; value: string | string[] }[] = [],
   ): Promise<string[]> {
     if (!productTypes.length) return [];
     const connection = await this.conn();
@@ -1174,6 +1194,13 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
           attributes: 1,
         }
       : {};
+    const activeDynamicFilters = dynamicFilters.filter((filter) =>
+      isSafeEcommerceField(filter.field)
+      && (Array.isArray(filter.value) ? filter.value : [filter.value]).some((value) => Boolean(value.trim())),
+    );
+    const dynamicFilterProjection = Object.fromEntries(
+      activeDynamicFilters.map(({ field }) => [field, 1]),
+    );
     let ecommerceProducts = await connection.db!.collection<AnyDoc>(ERP_BARCODE_COLLECTIONS.ecommerceProducts)
       .find(
         ecommMatch,
@@ -1186,6 +1213,7 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
             barcodes: 1,
             publishedBarcodes: 1,
             ...classificationProjection,
+            ...dynamicFilterProjection,
             _id: 0,
           },
         },
@@ -1200,6 +1228,18 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
             .filter(Boolean);
           return ecommerceClassificationValues(product, field).some((value) =>
             expected.includes(classificationLabel(value, names)?.toLocaleLowerCase() ?? ""),
+          );
+        }),
+      );
+    }
+    if (activeDynamicFilters.length) {
+      ecommerceProducts = ecommerceProducts.filter((product) =>
+        activeDynamicFilters.every(({ field, value }) => {
+          const expected = (Array.isArray(value) ? value : [value])
+            .map((item) => item.trim().toLocaleLowerCase())
+            .filter(Boolean);
+          return ecommerceFieldValues(product, field).some((item) =>
+            expected.includes(item.toLocaleLowerCase()),
           );
         }),
       );
@@ -1309,6 +1349,61 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
       }
     }
     return [...ids];
+  }
+
+  async getProductTypeDynamicFilters(
+    productTypes: string[],
+    filters: BarcodeDynamicFilterConfig[],
+    businessId?: string,
+  ): Promise<BarcodeFacets["dynamicFilters"]> {
+    const activeFilters = filters.filter((filter) => isSafeEcommerceField(filter.field));
+    if (!productTypes.length || !activeFilters.length) return [];
+    const connection = await this.conn();
+    const projection = Object.fromEntries(activeFilters.map(({ field }) => [field, 1]));
+    const products = await connection.db!.collection<AnyDoc>(ERP_BARCODE_COLLECTIONS.ecommerceProducts)
+      .find(
+        scopeToBusiness(activeEcommerceMatch(productTypes), businessId),
+        { projection: { ...projection, _id: 0 } },
+      )
+      .toArray();
+    const rawValuesByFilter = new Map<string, Set<string>>();
+    for (const filter of activeFilters) {
+      rawValuesByFilter.set(filter.key, new Set(products.flatMap((product) => ecommerceFieldValues(product, filter.field))));
+    }
+
+    const optionNames = new Map<string, string>();
+    for (const filter of activeFilters) {
+      const objectIds = [...(rawValuesByFilter.get(filter.key) ?? [])]
+        .filter((value) => Types.ObjectId.isValid(value))
+        .map((value) => new Types.ObjectId(value));
+      if (!objectIds.length) continue;
+      for (const collectionName of customFilterCollections(filter)) {
+        const options = await connection.db!.collection<{ _id: ErpId; name?: unknown }>(collectionName)
+          .find({ _id: { $in: objectIds }, isActive: { $ne: false } }, { projection: { _id: 1, name: 1 } })
+          .toArray();
+        for (const option of options) {
+          if (typeof option.name === "string" && option.name.trim()) {
+            optionNames.set(String(option._id), option.name.trim());
+          }
+        }
+      }
+    }
+
+    return activeFilters.map((filter) => {
+      const counts = new Map<string, number>();
+      for (const product of products) {
+        for (const value of new Set(ecommerceFieldValues(product, filter.field))) {
+          if (/^[a-f0-9]{24}$/i.test(value) && !optionNames.has(value)) continue;
+          counts.set(value, (counts.get(value) ?? 0) + 1);
+        }
+      }
+      return {
+        ...filter,
+        options: [...counts]
+          .map(([value, count]) => ({ value, label: optionNames.get(value) ?? value, count }))
+          .sort((a, b) => a.label.localeCompare(b.label)),
+      };
+    });
   }
 
   async getProductTypeClassifications(

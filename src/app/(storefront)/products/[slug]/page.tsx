@@ -17,7 +17,7 @@ import { Reviews } from "@/components/product/reviews";
 import { ProductInformationTabs, type ProductOverviewRow } from "@/components/product/info-tabs";
 import { COUNTRY_OF_ORIGIN, customerCareFrom, shippingReturnsFrom } from "@/lib/product-info";
 import { SectionHeading } from "@/components/ui/section-heading";
-import { slugify } from "@/lib/utils";
+import { slugify, toUpperCaseDescription } from "@/lib/utils";
 import { formatCategoryDisplayName } from "@/lib/add-on-categories";
 import { JsonLd } from "@/components/seo/json-ld";
 import { OG_DEFAULTS, absoluteUrl, breadcrumbJsonLd, publicImage } from "@/lib/seo";
@@ -41,7 +41,7 @@ export async function generateMetadata({ params, searchParams }: ProductPageProp
     return {};
   }
   const title = p.web?.seoTitle ?? `Code ${p.sku}`;
-  const description = p.web?.seoDescription ?? p.description.slice(0, 160);
+  const description = toUpperCaseDescription(p.web?.seoDescription ?? p.description?.slice(0, 160));
   const images = p.images.map((src) => publicImage(src)).filter((src): src is string => Boolean(src)).slice(0, 1);
   return {
     title,
@@ -83,6 +83,7 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
 
   const displayProductCategory = product.category ? formatCategoryDisplayName(product.category) : "";
   const displayCategoryName = category ? formatCategoryDisplayName(category.name) : "";
+  const description = toUpperCaseDescription(product.description);
 
   // Only fields the product actually carries reach the overview tab.
   const overview: ProductOverviewRow[] = [
@@ -111,7 +112,7 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
     name: `Code ${product.sku}`,
     sku: product.sku,
     image: product.images.map((src) => publicImage(src)).filter(Boolean),
-    description: product.description,
+    description,
     brand: { "@type": "Brand", name: settings.storeName },
     ...(displayProductCategory ? { category: displayProductCategory } : {}),
     ...(product.color ? { color: product.color } : {}),
@@ -149,7 +150,7 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
             <Price amount={product.pricing.sellingPrice} mrp={product.pricing.mrp} size="lg" />
             <p className="mt-1 text-xs text-muted">Inclusive of {product.pricing.gstPercent}% GST · Free shipping above ₹{(settings.commerce?.freeShippingAbove ?? 4999).toLocaleString("en-IN")}</p>
           </div>
-          {product.description && <p className="mt-5 text-sm leading-relaxed text-ink/85">{product.description}</p>}
+          {description && <p className="mt-5 text-sm leading-relaxed text-ink/85">{description}</p>}
           <div className="mt-6">
             <AddToCart product={product} whatsapp={settings.whatsappNumber} siteUrl={env.NEXT_PUBLIC_SITE_URL} />
           </div>
