@@ -292,6 +292,38 @@ describe("barcode label series", () => {
     });
   });
 
+  it("loads custom byFabrics options from ecommercefiltervalues", async () => {
+    const fabricId = "64a0000000000000000000f1";
+    const ecommerceFind = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ byFabrics: [fabricId] }, { byFabrics: [fabricId] }]),
+    });
+    const customFind = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ _id: fabricId, name: "COTTON" }]),
+    });
+    const emptyFind = vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) });
+    const collection = vi.fn((name: string) => ({
+      find: name === "ecommerceproduct" ? ecommerceFind : name === "ecommercefiltervalues" ? customFind : emptyFind,
+    }));
+    const repository = new MongoBarcodeLabelRepository(async () => ({ db: { collection } }) as never);
+
+    await expect(repository.getProductTypeDynamicFilters(
+      ["FABRICS"],
+      [{ key: "filter_by-fabrics", field: "byFabrics", label: "by fabrics", selectionMode: "multiple", placement: "both" }],
+      "business-1",
+    )).resolves.toEqual([{
+      key: "filter_by-fabrics",
+      field: "byFabrics",
+      label: "by fabrics",
+      selectionMode: "multiple",
+      placement: "both",
+      options: [{ value: fabricId, label: "COTTON", count: 2 }],
+    }]);
+    expect(customFind).toHaveBeenCalledWith(
+      { _id: { $in: [expect.anything()] }, isActive: { $ne: false } },
+      { projection: { _id: 1, name: 1 } },
+    );
+  });
+
   it("builds subgroup filters from published ERP products and subgroup names", async () => {
     const ecommerceFind = vi.fn().mockReturnValue({
       toArray: vi.fn().mockResolvedValue([

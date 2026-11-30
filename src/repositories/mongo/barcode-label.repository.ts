@@ -618,6 +618,7 @@ import {
   BUSINESS_FIELDS,
   ERP_BARCODE_COLLECTIONS,
   ERP_BEST_BUY_PRODUCT_TYPE,
+  ERP_CUSTOM_FILTER_VALUES_COLLECTION,
   ERP_NEW_ARRIVAL_PRODUCT_TYPE,
   PRODUCT_GROUP_FIELDS,
   SUPPLIER_FIELDS,
@@ -708,7 +709,9 @@ function ecommerceFieldValues(product: AnyDoc, field: string): string[] {
 function customFilterCollections(filter: BarcodeDynamicFilterConfig): string[] {
   const configured = filter.collection?.trim();
   const derived = filter.field.split(".").pop()?.replace(/[^a-z0-9]/gi, "").toLowerCase();
-  return [...new Set([configured, derived, "productclassificationoption"].filter((value): value is string =>
+  // Custom ERP filters (byFabrics, byDesign, ...) keep their values in ecommercefiltervalues.
+  // productclassificationoption remains the fallback for databases that predate that collection.
+  return [...new Set([configured, ERP_CUSTOM_FILTER_VALUES_COLLECTION, derived, "productclassificationoption"].filter((value): value is string =>
     Boolean(value && /^[a-z0-9_-]+$/i.test(value)),
   ))];
 }

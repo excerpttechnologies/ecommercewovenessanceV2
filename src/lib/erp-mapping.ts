@@ -190,6 +190,13 @@ export const ERP_BARCODE_COLLECTIONS = {
 export const ERP_CLASSIFICATION_COLLECTIONS = ["byweave", "byfabric", "bycraft", "byoccasion", "bycolour"] as const;
 
 /**
+ * Values of the ERP's custom e-commerce filters (E-commerce → Filters, e.g. "by fabrics").
+ * producttypes.filterConfig stores the filter field (e.g. byFabrics) on the product; the
+ * selected value ids point at documents in this collection.
+ */
+export const ERP_CUSTOM_FILTER_VALUES_COLLECTION = "ecommercefiltervalues";
+
+/**
  * Stands in for a product type in the storefront's "best-buy" group: it matches every published
  * ecommerceproduct with the ERP's Best Buy tick (isBestBuy), whatever its product type (29-10-2026).
  */
