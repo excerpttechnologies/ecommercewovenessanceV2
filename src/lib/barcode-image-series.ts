@@ -1272,10 +1272,18 @@ function storefrontFilterConfig(doc: Record<string, unknown>) {
           : CLASSIFICATION_FILTER_KEYS[String(filter.field ?? "")]
             ? CLASSIFICATION_FILTER_KEYS[String(filter.field)]
             : "";
-    if (key) configured.set(key, { ...filter, displayOrder: Number(filter.displayOrder ?? index) });
-    else {
+    /* ERP stores the same filter in both `filterConfig` (full config) and the
+       legacy `filters` key list. `filterConfig` is processed first, so first
+       entry wins and a later string cannot overwrite its label/placement or
+       create a second column with a different generated key. */
+    if (key) {
+      if (!configured.has(key)) configured.set(key, { ...filter, displayOrder: Number(filter.displayOrder ?? index) });
+    } else {
       const parsed = dynamicFilterFrom(raw);
-      if (parsed) dynamic.set(parsed.key, parsed);
+      if (parsed) {
+        const identity = parsed.field.toLowerCase();
+        if (!dynamic.has(identity)) dynamic.set(identity, parsed);
+      }
     }
   }
   const known = [...configured.values()]
