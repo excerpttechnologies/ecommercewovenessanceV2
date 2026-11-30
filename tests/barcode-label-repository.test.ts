@@ -415,4 +415,40 @@ describe("barcode label series", () => {
     expect(pipeline).toContainEqual({ $limit: 12 });
     expect(pipeline.some((stage) => "$sort" in stage)).toBe(true);
   });
+
+  it("merges category groups whose names differ only by case", async () => {
+    aggregate.mockResolvedValueOnce([{
+      status: [],
+      uomType: [],
+      business: [],
+      total: [{ n: 511 }],
+      group: [
+        { _id: "group-1", count: 506, label: "Fabrics" },
+        { _id: "group-2", count: 5, label: "FABRICS" },
+      ],
+    }]);
+    const repository = new MongoBarcodeLabelRepository(async () => ({ db: { collection: vi.fn(() => ({})) } }) as never);
+
+    await expect(repository.facets()).resolves.toMatchObject({
+      group: [{ value: "Fabrics", label: "Fabrics", count: 511 }],
+    });
+  });
+
+  it("applies a category label filter to every productgroup with that name", async () => {
+    const groupFind = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ _id: "group-1" }, { _id: "group-2" }]),
+    });
+    const collection = vi.fn((name: string) => ({
+      find: name === "productgroup" ? groupFind : vi.fn(),
+      findOne: vi.fn().mockResolvedValue(null),
+    }));
+    const repository = new MongoBarcodeLabelRepository(async () => ({ db: { collection } }) as never);
+    aggregate.mockResolvedValue([]);
+
+    await repository.list({ group: "Fabrics", limit: 8 });
+
+    const pipeline = aggregate.mock.calls.at(-1)![0] as Array<Record<string, unknown>>;
+    const match = pipeline[0].$match as { $or?: Record<string, unknown>[] };
+    expect(match.$or).toEqual([{ groupId: { $in: ["group-1", "group-2"] } }]);
+  });
 });
