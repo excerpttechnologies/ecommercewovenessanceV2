@@ -618,7 +618,6 @@ import {
   BUSINESS_FIELDS,
   ERP_BARCODE_COLLECTIONS,
   ERP_BEST_BUY_PRODUCT_TYPE,
-  ERP_CUSTOM_FILTER_VALUES_COLLECTION,
   ERP_NEW_ARRIVAL_PRODUCT_TYPE,
   PRODUCT_GROUP_FIELDS,
   SUPPLIER_FIELDS,
@@ -709,9 +708,7 @@ function ecommerceFieldValues(product: AnyDoc, field: string): string[] {
 function customFilterCollections(filter: BarcodeDynamicFilterConfig): string[] {
   const configured = filter.collection?.trim();
   const derived = filter.field.split(".").pop()?.replace(/[^a-z0-9]/gi, "").toLowerCase();
-  // Custom ERP filters (byFabrics, byDesign, ...) keep their values in ecommercefiltervalues.
-  // productclassificationoption remains the fallback for databases that predate that collection.
-  return [...new Set([configured, ERP_CUSTOM_FILTER_VALUES_COLLECTION, derived, "productclassificationoption"].filter((value): value is string =>
+  return [...new Set([configured, derived, "productclassificationoption"].filter((value): value is string =>
     Boolean(value && /^[a-z0-9_-]+$/i.test(value)),
   ))];
 }
@@ -1000,39 +997,10 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
     return { items: rows.filter((r): r is BarcodeProduct => r !== null), skipped };
   }
 
-  /**
-   * A category filter carries the productgroup name, not one hard-coded id:
-   * the ERP can have two groups whose names differ only by case ("Fabrics"
-   * and "FABRICS"). Selecting one must include every alias, otherwise the
-   * filtered listing silently drops the other group's products.
-   */
-  private async resolveCategoryAliases(params: BarcodeListParams): Promise<BarcodeListParams> {
-    const raw = params.group?.trim();
-    if (!raw) return params;
-    try {
-      const connection = await this.conn();
-      const col = connection.db!.collection(ERP_BARCODE_COLLECTIONS.productGroups);
-      const byId = Types.ObjectId.isValid(raw)
-        ? await col.findOne({ _id: new Types.ObjectId(raw) })
-        : null;
-      const name = String(byId?.[PRODUCT_GROUP_FIELDS.name] ?? raw);
-      if (!name) return params;
-      const aliases = await col
-        .find({ [PRODUCT_GROUP_FIELDS.name]: { $regex: `^${escapeRegex(name)}$`, $options: "i" } }, { projection: { _id: 1 } })
-        .toArray();
-      if (!aliases.length) return params;
-      const { group: _group, ...rest } = params;
-      return { ...rest, groupIds: [...new Set([...(params.groupIds ?? []), ...aliases.map((a) => String(a._id))])] };
-    } catch {
-      // A read-only ERP connection must never break the listing; fall back to the raw id.
-      return params;
-    }
-  }
-
   async list(params: BarcodeListParams): Promise<Paginated<BarcodeProduct> & { skipped: number }> {
     const page = Math.max(1, params.page ?? 1);
     const limit = Math.min(MAX_LIMIT, Math.max(1, params.limit ?? 40));
-    const match = this.match(await this.resolveCategoryAliases(params));
+    const match = this.match(params);
     const M = await this.M();
     const [docs, total] = await Promise.all([
       M.aggregate<AnyDoc>([
@@ -1539,7 +1507,7 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
 
   async facets(params: BarcodeListParams = {}): Promise<BarcodeFacets> {
     const M = await this.M();
-    const match = this.match(await this.resolveCategoryAliases(params));
+    const match = this.match(params);
     const countBy = (field: string): PipelineStage.FacetPipelineStage[] => [
       { $group: { _id: `$${field}`, count: { $sum: 1 } } },
       { $match: { _id: { $nin: [null, ""] } } },
@@ -1578,34 +1546,32 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
     const opt = (r: Row, label?: string): FacetOption => ({ value: String(r._id), label: label ?? String(r._id), count: r.count });
     const byLabel = (a: FacetOption, b: FacetOption) => a.label.localeCompare(b.label);
     // Group ids with no productgroup document (import leftovers like "pc-86") cannot be named, so they are not offered.
-    const rawGroups: Row[] = (res?.group ?? []).filter((r: Row) => r.label);
-    /* The ERP can hold two productgroups whose names differ only by case
-       ("Fabrics" / "FABRICS"). Merge them into one option so shoppers don't
-       see the same category twice; the most used spelling wins and the
-       counts are added. The option carries the name, and the listing resolves
-       it back to every matching group id (see resolveCategoryAliases). */
-    const mergedGroups = new Map<string, Row>();
-    for (const r of rawGroups) {
-      const key = String(r.label).trim().toLowerCase();
-      const previous = mergedGroups.get(key);
-      if (!previous) {
-        mergedGroups.set(key, { ...r });
-        continue;
+    const groups: Row[] = (res?.group ?? []).filter((r: Row) => r.label);
+    const groupsByName = new Map<string, { label: string; business?: string; ids: string[]; count: number }>();
+    for (const row of groups) {
+      const label = row.label!.trim();
+      const key = `${label.toLocaleLowerCase()}\u0000${row.business ?? ""}`;
+      const existing = groupsByName.get(key);
+      if (existing) {
+        existing.ids.push(String(row._id));
+        existing.count += row.count;
+      } else {
+        groupsByName.set(key, { label, business: row.business, ids: [String(row._id)], count: row.count });
       }
-      const total = previous.count + r.count;
-      mergedGroups.set(key, r.count > previous.count ? { ...r, count: total } : { ...previous, count: total });
     }
-    const groups = [...mergedGroups.values()];
-    const nameUses = new Map<string, number>();
-    for (const r of groups) nameUses.set(r.label!, (nameUses.get(r.label!) ?? 0) + 1);
     // Internal record ids are never shown to shoppers: an option whose only "label" is a
     // Mongo-style id is not offered as a filter (the id still works via the URL param).
     const noRawId = (o: FacetOption) => !/^[a-f0-9]{24}$/i.test(o.label);
     return {
       status: (res?.status ?? []).map((r: Row) => opt(r)).filter(noRawId),
       uomType: (res?.uomType ?? []).map((r: Row) => opt(r)).filter(noRawId),
-      group: groups
-        .map((r) => ({ value: r.label!, label: r.label!, count: r.count }))
+      group: [...groupsByName.values()]
+        .map(({ label, business, ids, count }) => ({
+          value: ids.join(","),
+          label,
+          count,
+          ...(business ? { business } : {}),
+        }))
         .filter(noRawId)
         .sort(byLabel),
       business: (res?.business ?? []).map((r: Row) => opt(r, r.label ?? "Unlisted business")).filter(noRawId).sort(byLabel),

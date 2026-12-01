@@ -7,11 +7,11 @@ export const dynamic = "force-dynamic";
 export default async function StorefrontLayout({ children }: { children: React.ReactNode }) {
   const settings = await getSettings();
   return (
-    <>
+    <div className="uppercase">
       <Header />
       <main className="min-h-[60vh]">{children}</main>
       <Footer />
       <WhatsAppFloat number={settings.whatsappNumber} />
-    </>
+    </div>
   );
 }

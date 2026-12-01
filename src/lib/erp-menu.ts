@@ -35,7 +35,7 @@ export async function withErpFilterColumns(menu: MenuNode[]): Promise<MenuNode[]
         }];
       });
       const dynamicColumns: MenuNode[] = (facets.dynamicFilters ?? []).flatMap((filter) => {
-        if (!filter.options.length || filter.placement === "filter") return [];
+        if (!filter.options.length) return [];
         return [{
           id: `${top.id}-erp-${filter.key}`,
           label: filter.label,

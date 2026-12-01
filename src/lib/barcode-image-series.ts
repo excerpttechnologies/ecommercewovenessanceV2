@@ -1272,18 +1272,10 @@ function storefrontFilterConfig(doc: Record<string, unknown>) {
           : CLASSIFICATION_FILTER_KEYS[String(filter.field ?? "")]
             ? CLASSIFICATION_FILTER_KEYS[String(filter.field)]
             : "";
-    /* ERP stores the same filter in both `filterConfig` (full config) and the
-       legacy `filters` key list. `filterConfig` is processed first, so first
-       entry wins and a later string cannot overwrite its label/placement or
-       create a second column with a different generated key. */
-    if (key) {
-      if (!configured.has(key)) configured.set(key, { ...filter, displayOrder: Number(filter.displayOrder ?? index) });
-    } else {
+    if (key) configured.set(key, { ...filter, displayOrder: Number(filter.displayOrder ?? index) });
+    else {
       const parsed = dynamicFilterFrom(raw);
-      if (parsed) {
-        const identity = parsed.field.toLowerCase();
-        if (!dynamic.has(identity)) dynamic.set(identity, parsed);
-      }
+      if (parsed) dynamic.set(parsed.key, parsed);
     }
   }
   const known = [...configured.values()]
@@ -1769,7 +1761,9 @@ async function loadBarcodeImageCatalog(group: StorefrontCategoryGroup, page: num
     : [];
   const searchByEcommerceCode = ecommerceMatches.length > 0;
   const listFilters = {
-    group: filters.group,
+    ...(filters.group
+      ? { groupIds: [...new Set(filters.group.split(",").map((id) => id.trim()).filter(Boolean))] }
+      : {}),
     business: filters.business,
     status: filters.status,
     uomType: storefrontUomType(group) ?? filters.uomType,

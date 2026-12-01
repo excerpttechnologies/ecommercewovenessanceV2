@@ -81,7 +81,7 @@ type Choice = {
 function facetChoices(facets: BarcodeFacets, placement: "filter" | "sidebar"): Choice[] {
   const categories = [...(facets.group ?? [])]
     .sort((a, b) => b.count - a.count)
-    .map((option) => ({ ...option, label: formatCategoryDisplayName(option.label) }));
+    .map((option) => ({ ...option, label: formatCategoryDisplayName(option.label.toLowerCase()) }));
 
   return [
     {
@@ -236,7 +236,9 @@ function FilterBody({
 
       {choices.map(({ key, label, options, selectionMode }) => {
         const current = sp.get(key) ?? "";
-        const selected = current.split(",").filter(Boolean);
+        const selected = selectionMode === "multiple"
+          ? current.split(",").filter(Boolean)
+          : current ? [current] : [];
         const allLabel = label === "Category" ? "All categories" : `All ${label.toLowerCase()}`;
         const choose = (value: string) => {
           if (selectionMode !== "multiple") {
@@ -363,7 +365,7 @@ export function BarcodeCollectionFilters({ facets }: Props) {
         createPortal(
           <div
             className={cn(
-              "fixed inset-0 z-[70] lg:hidden",
+              "fixed inset-0 z-[70] uppercase lg:hidden",
               open ? "pointer-events-auto" : "pointer-events-none",
             )}
             aria-hidden={!open}
