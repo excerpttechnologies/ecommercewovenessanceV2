@@ -912,7 +912,7 @@ export function HeaderClient({
               </li>
             )}
 
-            {navItems.map((item) => {
+            {/* {navItems.map((item) => {
               const hasChildren = item.children.length > 0;
 
               return (
@@ -953,10 +953,60 @@ export function HeaderClient({
                   />
                 </li>
               );
-            })}
+            })} */}
+            {navItems.map((item) => {
+  const hasChildren = item.children.length > 0;
+
+  return (
+    <li
+      key={item.id}
+      className="relative shrink-0"
+      onMouseEnter={() =>
+        !isTouch() &&
+        setActive(hasChildren ? item.id : null)
+      }
+      onFocus={() =>
+        !isTouch() &&
+        setActive(hasChildren ? item.id : null)
+      }
+    >
+      <NavLink
+        id={item.id}
+        href={item.href ?? "#"}
+        label={item.label}
+        isHome={item.href?.split("?")[0] === "/"}
+        badge={item.badge}
+        hasChildren={hasChildren}
+        current={currentId === item.id}
+        open={active === item.id}
+        onClick={(e) => {
+          if (
+            hasChildren &&
+            isTouch() &&
+            active !== item.id
+          ) {
+            e.preventDefault();
+            setActive(item.id);
+            return;
+          }
+
+          close();
+        }}
+      />
+
+      {hasChildren && (
+        <MegaMenu
+          item={item}
+          open={active === item.id}
+          onNavigate={close}
+        />
+      )}
+    </li>
+  );
+})}
           </ul>
 
-          {navItems.map(
+          {/* {navItems.map(
             (item) =>
               item.children.length > 0 && (
                 <MegaMenu
@@ -966,7 +1016,7 @@ export function HeaderClient({
                   onNavigate={close}
                 />
               ),
-          )}
+          )} */}
         </nav>
       </header>
 

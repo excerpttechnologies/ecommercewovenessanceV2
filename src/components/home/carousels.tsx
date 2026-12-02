@@ -6,9 +6,9 @@ import Image from "next/image";
 import {
   ChevronLeft,
   ChevronRight,
-  ShoppingBag,
   Quote,
   Star,
+  Instagram,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cn, isRemoteImageSource } from "@/lib/utils";
@@ -250,6 +250,54 @@ export interface InstagramProductItem {
 }
 
 /** Instagram product carousel. Each image opens its corresponding product page. */
+// export function InstagramCarousel({
+//   items,
+// }: {
+//   items: InstagramProductItem[];
+// }) {
+//   const rail = useRail(items.length);
+
+//   if (!items.length) return null;
+
+//   return (
+//     <div className="relative">
+//       <Arrows
+//         start={rail.start}
+//         end={rail.end}
+//         go={rail.go}
+//         label="products"
+//         outside
+//       />
+
+//       <div
+//         ref={rail.ref}
+//         className="we-scroller -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 sm:mx-8 sm:px-0 lg:mx-12"
+//       >
+//         {items.map((item, i) => (
+//   <Link
+//     key={`${item.src}-${i}`}
+//     href={item.href}
+//     aria-label={`View ${item.alt}`}
+//     className="group relative block aspect-[5/4] w-[70%] shrink-0 snap-start overflow-hidden rounded-lg bg-line sm:w-[calc(33.333%-8px)] lg:w-[calc(16.666%-10px)]"
+//   >
+//     <Image
+//       src={item.src}
+//       alt={item.alt}
+//       fill
+//       unoptimized={isRemoteImageSource(item.src)}
+//       sizes="(min-width: 1024px) 16vw, (min-width: 640px) 33vw, 70vw"
+//       className="object-cover transition-transform duration-500 group-hover:scale-105"
+//     />
+//     <span className="absolute inset-x-3 bottom-3 flex translate-y-3 items-center justify-center gap-2 rounded-full bg-maroon px-4 py-2.5 text-xs font-semibold text-white opacity-0 shadow-lg transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">
+//       <ShoppingBag className="h-4 w-4" />
+//       View Product
+//     </span>
+//   </Link>
+// ))}
+//       </div>
+//     </div>
+//   );
+// }
 export function InstagramCarousel({
   items,
 }: {
@@ -265,35 +313,36 @@ export function InstagramCarousel({
         start={rail.start}
         end={rail.end}
         go={rail.go}
-        label="products"
+        label="Instagram products"
         outside
       />
 
       <div
         ref={rail.ref}
-        className="we-scroller -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 sm:mx-8 sm:px-0 lg:mx-12"
+        className="we-scroller -mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 py-2 sm:mx-8 sm:gap-5 sm:px-0 lg:mx-12"
       >
         {items.map((item, i) => (
-  <Link
-    key={`${item.src}-${i}`}
-    href={item.href}
-    aria-label={`View ${item.alt}`}
-    className="group relative block aspect-[5/4] w-[70%] shrink-0 snap-start overflow-hidden rounded-lg bg-line sm:w-[calc(33.333%-8px)] lg:w-[calc(16.666%-10px)]"
-  >
-    <Image
-      src={item.src}
-      alt={item.alt}
-      fill
-      unoptimized={isRemoteImageSource(item.src)}
-      sizes="(min-width: 1024px) 16vw, (min-width: 640px) 33vw, 70vw"
-      className="object-cover transition-transform duration-500 group-hover:scale-105"
-    />
-    <span className="absolute inset-x-3 bottom-3 flex translate-y-3 items-center justify-center gap-2 rounded-full bg-maroon px-4 py-2.5 text-xs font-semibold text-white opacity-0 shadow-lg transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100">
-      <ShoppingBag className="h-4 w-4" />
-      View Product
-    </span>
-  </Link>
-))}
+          <Link
+            key={`${item.src}-${i}`}
+            href={item.href}
+            aria-label={`View ${item.alt}`}
+            className="group relative block aspect-[4/5] w-[82%] shrink-0 snap-start overflow-hidden rounded-xl bg-line shadow-sm sm:w-[40%] lg:w-[23%]"
+          >
+            <Image
+              src={item.src}
+              alt={item.alt}
+              fill
+              unoptimized={isRemoteImageSource(item.src)}
+              sizes="(min-width: 1024px) 23vw, (min-width: 640px) 40vw, 82vw"
+              className="object-cover transition-transform duration-500 group-hover:scale-105"
+            />
+
+            <span className="absolute inset-x-3 bottom-3 flex translate-y-0 items-center justify-center gap-2 rounded-full bg-maroon px-4 py-2.5 text-xs font-semibold text-white opacity-100 shadow-lg transition-all duration-300 sm:translate-y-3 sm:opacity-0 sm:group-hover:translate-y-0 sm:group-hover:opacity-100">
+              <Instagram className="h-4 w-4" />
+              View Product
+            </span>
+          </Link>
+        ))}
       </div>
     </div>
   );

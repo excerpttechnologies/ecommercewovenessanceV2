@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Award, Truck, ShieldCheck, RotateCcw, Star, Mail, Phone, CircleHelp, ArrowRight, ChevronRight, Clock, MapPin } from "lucide-react";
+import { Award, Truck, ShieldCheck, RotateCcw, Star, Mail, Phone, CircleHelp, ArrowRight, ChevronRight, Clock, MapPin ,Instagram,} from "lucide-react";
 import type { BarcodeProduct, CategoryNode, ProductCard } from "@/domain/types";
 import type { BannerDoc, TestimonialDoc } from "@/models/web/content.models";
 import type { SiteSettings } from "@/repositories/web/site.repository";
@@ -259,8 +259,46 @@ export function InstagramStrip({
   if (!items.length) return null;
 
   return (
-    <section id="instagram" className="scroll-mt-24">
-      <Wrap className="pb-6 pt-12">
+    // <section id="instagram" className="scroll-mt-24">
+    //   <Wrap className="pb-6 pt-12">
+    //     <OrnateHeading
+    //       title="On Instagram"
+    //       subtitle={
+    //         handle ? (
+    //           <>
+    //             Follow{" "}
+    //             <Link
+    //               href={href ?? "https://www.instagram.com/"}
+    //               target="_blank"
+    //               rel="noopener noreferrer"
+    //               className="font-medium text-ink"
+    //             >
+    //               {handle}
+    //             </Link>{" "}
+    //             for daily weaves, stories and more
+    //           </>
+    //         ) : (
+    //           "Discover our curated collection"
+    //         )
+    //       }
+    //     />
+    //     <InstagramCarousel items={items} />
+    //   </Wrap>
+    // </section>
+    <section
+      id="instagram"
+      className="scroll-mt-24"
+    >
+      <Wrap className="pb-8 pt-14 sm:pb-10 sm:pt-16">
+        {/* Instagram branding */}
+        <div className="mb-3 flex items-center justify-center gap-2 text-maroon">
+          <Instagram className="h-6 w-6" aria-hidden="true" />
+          <span className="text-xs font-semibold uppercase tracking-[0.2em]">
+            Follow Our Journey
+          </span>
+        </div>
+
+        {/* Section heading */}
         <OrnateHeading
           title="On Instagram"
           subtitle={
@@ -271,7 +309,7 @@ export function InstagramStrip({
                   href={href ?? "https://www.instagram.com/"}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-medium text-ink"
+                  className="font-semibold text-maroon transition-colors hover:text-gold hover:underline"
                 >
                   {handle}
                 </Link>{" "}
@@ -282,7 +320,11 @@ export function InstagramStrip({
             )
           }
         />
-        <InstagramCarousel items={items} />
+
+        {/* Instagram product images */}
+        <div className="mt-5">
+          <InstagramCarousel items={items} />
+        </div>
       </Wrap>
     </section>
   );
