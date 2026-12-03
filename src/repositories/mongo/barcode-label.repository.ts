@@ -694,6 +694,20 @@ function ecommerceClassificationValues(product: AnyDoc, field: EcommerceClassifi
   ])];
 }
 
+function dynamicFilterValues(product: AnyDoc, field: string): string[] {
+  const custom = product.customFilters && typeof product.customFilters === "object"
+    ? product.customFilters as Record<string, unknown>
+    : {};
+  const customDesc = product.customFilterDescriptions && typeof product.customFilterDescriptions === "object"
+    ? product.customFilterDescriptions as Record<string, unknown>
+    : {};
+  return [...new Set([
+    ...stringValues(product[field]),
+    ...stringValues(custom[field]),
+    ...stringValues(customDesc[field]),
+  ])];
+}
+
 /**
  * The last `hours` hours as a match condition. `createdAt` may be stored as a Date or an ISO string
  * (ISO strings compare lexicographically), so both forms are offered and the window is recomputed on
@@ -929,11 +943,16 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
     return BarcodeLabelModel(await this.conn());
   }
 
-  private async classificationNames(connection: Connection, products: AnyDoc[]) {
-    const ids = [...new Set(Object.keys(ECOMMERCE_CLASSIFICATIONS).flatMap((field) =>
-      products.flatMap((product) => ecommerceClassificationValues(product, field as EcommerceClassification)),
-    ))];
-    // names from the ERP's byweave / byfabric / ... collections (29-10-2026)
+  private async classificationNames(connection: Connection, products: AnyDoc[], dynamicFields: string[] = []) {
+    const ids = [...new Set([
+      ...Object.keys(ECOMMERCE_CLASSIFICATIONS).flatMap((field) =>
+        products.flatMap((product) => ecommerceClassificationValues(product, field as EcommerceClassification)),
+      ),
+      ...dynamicFields.flatMap((field) =>
+        products.flatMap((product) => dynamicFilterValues(product, field)),
+      ),
+    ])];
+    // names from the ERP's byweave / byfabric / ... and ecommercefiltervalues collections
     return loadClassificationNames(connection, ids);
   }
 
@@ -1147,6 +1166,7 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
     query?: string,
     classifications: Partial<Record<EcommerceClassification, string | string[]>> = {},
     businessId?: string,
+    dynamicFilters: Array<{ field: string; value: string | string[] }> = [],
   ): Promise<string[]> {
     if (!productTypes.length) return [];
     const connection = await this.conn();
@@ -1159,6 +1179,10 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
       .filter((entry): entry is [EcommerceClassification, string | string[]] =>
         (Array.isArray(entry[1]) ? entry[1] : [entry[1]]).some((value) => Boolean(value?.trim())),
       );
+    const activeDynamicFilters = (Array.isArray(dynamicFilters) ? dynamicFilters : []).filter((entry) => {
+      const vals = Array.isArray(entry?.value) ? entry.value : [entry?.value];
+      return Boolean(entry?.field?.trim()) && vals.some((v) => Boolean(String(v ?? "").trim()));
+    });
     const classificationProjection = selectedClassifications.length
       ? {
           byWeave: 1,
@@ -1174,6 +1198,13 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
           attributes: 1,
         }
       : {};
+    const dynamicProjection = activeDynamicFilters.length
+      ? {
+          customFilters: 1,
+          customFilterDescriptions: 1,
+          ...Object.fromEntries(activeDynamicFilters.map((entry) => [entry.field, 1])),
+        }
+      : {};
     let ecommerceProducts = await connection.db!.collection<AnyDoc>(ERP_BARCODE_COLLECTIONS.ecommerceProducts)
       .find(
         ecommMatch,
@@ -1186,23 +1217,40 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
             barcodes: 1,
             publishedBarcodes: 1,
             ...classificationProjection,
+            ...dynamicProjection,
             _id: 0,
           },
         },
       )
       .toArray();
-    if (selectedClassifications.length) {
-      const names = await this.classificationNames(connection, ecommerceProducts);
-      ecommerceProducts = ecommerceProducts.filter((product) =>
-        selectedClassifications.every(([field, selected]) => {
+    if (selectedClassifications.length || activeDynamicFilters.length) {
+      const names = await this.classificationNames(
+        connection,
+        ecommerceProducts,
+        activeDynamicFilters.map((entry) => entry.field),
+      );
+      ecommerceProducts = ecommerceProducts.filter((product) => {
+        const matchesBuiltIn = selectedClassifications.every(([field, selected]) => {
           const expected = (Array.isArray(selected) ? selected : [selected])
             .map((value) => value.trim().toLocaleLowerCase())
             .filter(Boolean);
-          return ecommerceClassificationValues(product, field).some((value) =>
-            expected.includes(classificationLabel(value, names)?.toLocaleLowerCase() ?? ""),
-          );
-        }),
-      );
+          return ecommerceClassificationValues(product, field).some((value) => {
+            const label = classificationLabel(value, names)?.toLocaleLowerCase();
+            return (label && expected.includes(label)) || expected.includes(value.trim().toLocaleLowerCase());
+          });
+        });
+        if (!matchesBuiltIn) return false;
+        return activeDynamicFilters.every(({ field, value }) => {
+          const expected = (Array.isArray(value) ? value : [value])
+            .map((v) => String(v ?? "").trim().toLocaleLowerCase())
+            .filter(Boolean);
+          return dynamicFilterValues(product, field).some((raw) => {
+            const lowerRaw = raw.trim().toLocaleLowerCase();
+            const label = classificationLabel(raw, names)?.toLocaleLowerCase();
+            return expected.includes(lowerRaw) || Boolean(label && expected.includes(label));
+          });
+        });
+      });
     }
     // The storefront shows exactly what the ecommerceproduct records point at: the barcodes saved on
     // them (or a directly linked label). A record with neither shows nothing - never every label of its item.
@@ -1314,9 +1362,11 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
   async getProductTypeClassifications(
     productTypes: string[],
     businessId?: string,
-  ): Promise<Partial<Record<EcommerceClassification, FacetOption[]>>> {
+    dynamicFields: string[] = [],
+  ): Promise<Partial<Record<string, FacetOption[]>>> {
     if (!productTypes.length) return {};
     const connection = await this.conn();
+    const extraDynamic = [...new Set(dynamicFields.filter(Boolean))];
     const products = await connection.db!.collection<AnyDoc>(ERP_BARCODE_COLLECTIONS.ecommerceProducts)
       .find(
         scopeToBusiness(activeEcommerceMatch(productTypes), businessId),
@@ -1333,13 +1383,20 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
             occasionDescription: 1,
             colourDescription: 1,
             attributes: 1,
+            ...(extraDynamic.length
+              ? {
+                  customFilters: 1,
+                  customFilterDescriptions: 1,
+                  ...Object.fromEntries(extraDynamic.map((f) => [f, 1])),
+                }
+              : {}),
             _id: 0,
           },
         },
       )
       .toArray();
-    const names = await this.classificationNames(connection, products);
-    const facets: Partial<Record<EcommerceClassification, FacetOption[]>> = {};
+    const names = await this.classificationNames(connection, products, extraDynamic);
+    const facets: Partial<Record<string, FacetOption[]>> = {};
     for (const field of Object.keys(ECOMMERCE_CLASSIFICATIONS) as EcommerceClassification[]) {
       const counts = new Map<string, number>();
       for (const product of products) {
@@ -1352,7 +1409,49 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
         .map(([value, count]) => ({ value, label: value, count }))
         .sort((a, b) => a.label.localeCompare(b.label));
     }
+    for (const field of extraDynamic) {
+      const byValue = new Map<string, { label: string; count: number }>();
+      for (const product of products) {
+        const seenLabels = new Set<string>();
+        for (const raw of dynamicFilterValues(product, field)) {
+          const label = classificationLabel(raw, names);
+          if (!label) continue;
+          const dedupeKey = label.toLocaleLowerCase();
+          if (seenLabels.has(dedupeKey)) continue;
+          seenLabels.add(dedupeKey);
+          const existing = byValue.get(raw) ?? { label, count: 0 };
+          existing.count += 1;
+          byValue.set(raw, existing);
+        }
+      }
+      facets[field] = [...byValue.entries()]
+        .map(([value, entry]) => ({ value, label: entry.label, count: entry.count }))
+        .sort((a, b) => a.label.localeCompare(b.label));
+    }
     return facets;
+  }
+
+  async getProductTypeDynamicFilters(
+    productTypes: string[],
+    configs: Array<{
+      key: string;
+      field: string;
+      label: string;
+      selectionMode: "single" | "multiple";
+      placement?: string;
+    }>,
+    businessId?: string,
+  ) {
+    if (!productTypes.length || !configs.length) return [];
+    const byField = await this.getProductTypeClassifications(
+      productTypes,
+      businessId,
+      configs.map((c) => c.field),
+    );
+    return configs.map((cfg) => ({
+      ...cfg,
+      options: byField[cfg.field] ?? [],
+    }));
   }
 
   async getProductTypeSubgroups(productTypes: string[], businessId?: string): Promise<FacetOption[]> {

@@ -774,6 +774,29 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
     return facets;
   }
 
+  async getProductTypeDynamicFilters(
+    productTypes: string[],
+    configs: Array<{
+      key: string;
+      field: string;
+      label: string;
+      selectionMode: "single" | "multiple";
+      placement?: string;
+    }>,
+    businessId?: string,
+  ) {
+    if (!productTypes.length || !configs.length) return [];
+    const byField = await this.getProductTypeClassifications(
+      productTypes,
+      businessId,
+      configs.map((c) => c.field),
+    );
+    return configs.map((cfg) => ({
+      ...cfg,
+      options: byField[cfg.field] ?? [],
+    }));
+  }
+
   async getProductTypeSubgroups(productTypes: string[], businessId?: string): Promise<FacetOption[]> {
     if (!productTypes.length) return [];
     const connection = await this.conn();

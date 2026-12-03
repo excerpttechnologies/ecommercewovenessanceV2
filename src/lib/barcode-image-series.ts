@@ -1105,17 +1105,6 @@ import { logPerfIfSlow, measureDb, measureExternal, withPerf } from "@/lib/perf"
 import { imageBelongsToBarcode } from "@/lib/order-image-resolver";
 import { normalizeBarcode, isBarcodeLike } from "@/lib/barcode-search";
 
-const ERP_FILES_PATH = /^\/api\/files\/[a-z0-9]+\/[a-z0-9]+\.[a-z]+$/i;
-function isErpFilePath(url?: string): boolean {
-  if (!url || typeof url !== "string") return false;
-  try {
-    const u = new URL(url, "https://erp.wovenessence.in");
-    return ERP_FILES_PATH.test(u.pathname);
-  } catch {
-    return false;
-  }
-}
-
 export type BarcodeSeriesGroup = "sarees" | "fabrics";
 type EcommerceCategoryGroup = BarcodeSeriesGroup | "plain-fabrics" | "dupatta" | "best-buy" | "new-arrivals";
 export type EcommerceClassification = "weave" | "fabric" | "craft" | "occasion" | "color";

@@ -210,7 +210,7 @@ describe("Master Prompt Requirements Verification", () => {
             return {
               find: (query: Record<string, unknown>) => ({
                 toArray: async () => {
-                  const wanted = query?.barcodeNo?.["$in"] as string[] | undefined;
+                  const wanted = (query?.barcodeNo as { $in?: string[] } | undefined)?.$in;
                   return wanted ? erpLabels.filter((l) => wanted.includes(l.barcodeNo)) : erpLabels;
                 },
               }),
