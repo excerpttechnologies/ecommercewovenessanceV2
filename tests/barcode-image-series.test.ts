@@ -558,7 +558,7 @@ describe("getBarcodeImageCatalog", () => {
     ]);
   });
 
-  it("keeps a barcode with a placeholder when its final storefront photo cannot be loaded", async () => {
+  it("excludes a barcode from listings and counts when its final storefront photo cannot be loaded", async () => {
     loadErpEcommerceCatalogs.mockResolvedValue(new Map([
       ["item-no-photo:business-1", {
         raw: { image: "https://templeimg.blr1.digitaloceanspaces.com/no-photo.jpg" },
@@ -581,12 +581,9 @@ describe("getBarcodeImageCatalog", () => {
 
     const result = await getBarcodeImageCatalog("sarees", 1);
 
-    // The count comes from MongoDB and must agree with the rendered list.
-    expect(result.total).toBe(1);
-    expect(result.items).toHaveLength(1);
-    expect(result.items[0].barcode).toBe("8A9999");
-    expect(result.items[0].image).toBeUndefined();
-    expect(result.items[0].imageIssue).toBe("unavailable");
+    expect(result.total).toBe(0);
+    expect(result.items).toHaveLength(0);
+    expect(result.pages).toBe(0);
   });
 
   it("shares one catalog result for identical filters (TTL cache)", async () => {

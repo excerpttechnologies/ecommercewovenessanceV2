@@ -18,7 +18,16 @@ export async function loadClassificationNames(connection: Connection, ids: reado
       if (typeof option.name === "string" && option.name.trim()) names.set(String(option._id), option.name.trim());
     }
   }));
-  const unresolvedIds = objectIds.filter((id) => !names.has(String(id)));
+  let unresolvedIds = objectIds.filter((id) => !names.has(String(id)));
+  if (unresolvedIds.length) {
+    const customOptions = await connection.db!.collection<{ _id: Types.ObjectId; name?: unknown }>("ecommercefiltervalues")
+      .find({ _id: { $in: unresolvedIds }, isActive: { $ne: false }, deletedAt: null }, { projection: { _id: 1, name: 1 } })
+      .toArray();
+    for (const option of customOptions) {
+      if (typeof option.name === "string" && option.name.trim()) names.set(String(option._id), option.name.trim());
+    }
+  }
+  unresolvedIds = objectIds.filter((id) => !names.has(String(id)));
   if (unresolvedIds.length) {
     const options = await connection.db!.collection<{ _id: Types.ObjectId; name?: unknown }>("productclassificationoption")
       .find({ _id: { $in: unresolvedIds }, isActive: { $ne: false } }, { projection: { _id: 1, name: 1 } })

@@ -1121,7 +1121,19 @@ type EcommerceCategoryGroup = BarcodeSeriesGroup | "plain-fabrics" | "dupatta" |
 export type EcommerceClassification = "weave" | "fabric" | "craft" | "occasion" | "color";
 export type EcommerceClassificationFilters = Partial<Record<EcommerceClassification, string | string[]>>;
 // NEW (price filter): priceMin / priceMax added to the end of this type.
-export type BarcodeImageFilters = EcommerceClassificationFilters & { group?: string; business?: string; status?: string; uomType?: string; subgroup?: string; q?: string; barcode?: string; sort?: BarcodeSort; priceMin?: number; priceMax?: number };
+export type BarcodeImageFilters = EcommerceClassificationFilters & {
+  dynamicFilters?: Record<string, string | string[]>;
+  group?: string;
+  business?: string;
+  status?: string;
+  uomType?: string;
+  subgroup?: string;
+  q?: string;
+  barcode?: string;
+  sort?: BarcodeSort;
+  priceMin?: number;
+  priceMax?: number;
+};
 
 export type StorefrontCategoryGroup = EcommerceCategoryGroup | AddOnCategorySlug;
 
@@ -1169,10 +1181,15 @@ const CLASSIFICATION_FIELDS = {
   byColour: "color",
 } as const;
 
+type StorefrontConfiguredFilter = NonNullable<import("@/domain/types").BarcodeFacets["configuredFilters"]>[number] & {
+  field: string;
+  paramKey: string;
+};
+
 type StorefrontFilterConfig = {
   productTypes: string[];
   businessId?: string;
-  configuredFilters: NonNullable<import("@/domain/types").BarcodeFacets["configuredFilters"]>;
+  configuredFilters: StorefrontConfiguredFilter[];
 };
 
 function slugifyProductType(value: unknown): string {
@@ -1190,22 +1207,26 @@ function productTypeSlug(doc: Record<string, unknown>): string {
     || slugifyProductType(doc.value);
 }
 
-function storefrontFilterConfig(doc: Record<string, unknown>) {
+function storefrontFilterConfig(
+  doc: Record<string, unknown>,
+  inactiveKeys: ReadonlySet<string> = new Set(),
+  customMeta: ReadonlyMap<string, { slug?: string; label?: string }> = new Map(),
+): StorefrontConfiguredFilter[] {
   const configured = new Map<string, Record<string, unknown>>();
   if (Array.isArray(doc.filterConfig)) {
     for (const [index, raw] of doc.filterConfig.entries()) {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
       const filter = raw as Record<string, unknown>;
-      const key = String(filter.key ?? filter.field ?? "");
-      if (Object.hasOwn(CLASSIFICATION_FIELDS, key)) {
+      const key = String(filter.key ?? filter.field ?? "").trim();
+      if (key && !inactiveKeys.has(key)) {
         configured.set(key, { ...filter, displayOrder: Number(filter.displayOrder ?? index) });
       }
     }
   }
   if (Array.isArray(doc.filters)) {
     for (const [index, raw] of doc.filters.entries()) {
-      const key = String(raw ?? "");
-      if (Object.hasOwn(CLASSIFICATION_FIELDS, key) && !configured.has(key)) {
+      const key = String(raw ?? "").trim();
+      if (key && !inactiveKeys.has(key) && !configured.has(key)) {
         configured.set(key, { key, displayOrder: index });
       }
     }
@@ -1214,15 +1235,30 @@ function storefrontFilterConfig(doc: Record<string, unknown>) {
     .filter((filter) => filter.isActive !== false && filter.isVisible !== false && filter.isFilterable !== false)
     .sort((a, b) => Number(a.displayOrder ?? 0) - Number(b.displayOrder ?? 0))
     .flatMap((filter) => {
-      const key = String(filter.key ?? filter.field ?? "") as keyof typeof CLASSIFICATION_FIELDS;
-      const mappedKey = CLASSIFICATION_FIELDS[key];
-      return mappedKey
-        ? [{
-            key: mappedKey,
-            label: String(filter.displayLabel ?? filter.label ?? `By ${mappedKey}`),
-            selectionMode: filter.selectionMode === "single" ? "single" as const : "multiple" as const,
-          }]
-        : [];
+      const rawKey = String(filter.key ?? filter.field ?? "").trim();
+      if (!rawKey) return [];
+      const builtInKey = Object.hasOwn(CLASSIFICATION_FIELDS, rawKey)
+        ? CLASSIFICATION_FIELDS[rawKey as keyof typeof CLASSIFICATION_FIELDS]
+        : undefined;
+      if (builtInKey) {
+        return [{
+          key: builtInKey,
+          field: rawKey,
+          paramKey: builtInKey,
+          label: String(filter.displayLabel ?? filter.label ?? `By ${builtInKey}`),
+          selectionMode: filter.selectionMode === "single" ? "single" as const : "multiple" as const,
+        }];
+      }
+      const meta = customMeta.get(rawKey);
+      const label = String(filter.displayLabel ?? filter.label ?? meta?.label ?? rawKey);
+      const slug = slugifyProductType(filter.slug ?? meta?.slug ?? label ?? rawKey);
+      return [{
+        key: rawKey,
+        field: String(filter.field ?? rawKey).trim() || rawKey,
+        paramKey: `filter_${slug || slugifyProductType(rawKey)}`,
+        label,
+        selectionMode: filter.selectionMode === "single" ? "single" as const : "multiple" as const,
+      }];
     });
 }
 
@@ -1245,28 +1281,57 @@ const getStorefrontFilterConfig = cache((group: StorefrontCategoryGroup) =>
         { projection: { value: 1, label: 1, displayName: 1, ecommerceSlug: 1, businessId: 1, filters: 1, filterConfig: 1 } },
       )
       .toArray());
-  const configuredBusinesses = [...new Set(docs
-    .filter((doc) => Array.isArray(doc.filterConfig) && doc.filterConfig.length > 0 && doc.businessId != null)
-    .map((doc) => String(doc.businessId)))];
-  const matchingTypes = docs.filter((doc) => productTypeSlug(doc) === group);
-  const matchingBusinesses = [...new Set(matchingTypes
-    .filter((doc) => doc.businessId != null)
-    .map((doc) => String(doc.businessId)))];
-  const businessId = env.ERP_ECOMMERCE_BUSINESS_ID
-    ?? (configuredBusinesses.length === 1 ? configuredBusinesses[0] : matchingBusinesses.length === 1 ? matchingBusinesses[0] : undefined);
+    let customFilters: Record<string, unknown>[] = [];
+    try {
+      customFilters = await measureDb(() => connection.db!.collection<Record<string, unknown>>("ecommercefilters")
+        .find({}, { projection: { key: 1, slug: 1, label: 1, name: 1, isActive: 1, ecommerceVisible: 1, deletedAt: 1 } })
+        .toArray());
+    } catch {
+      customFilters = [];
+    }
+    const inactiveKeys = new Set<string>();
+    const customMeta = new Map<string, { slug?: string; label?: string }>();
+    for (const cf of customFilters) {
+      const k = typeof cf.key === "string" ? cf.key.trim() : "";
+      if (!k) continue;
+      if (cf.isActive === false || cf.ecommerceVisible === false || cf.deletedAt != null) {
+        inactiveKeys.add(k);
+      } else {
+        customMeta.set(k, {
+          slug: typeof cf.slug === "string" ? cf.slug : undefined,
+          label: typeof cf.label === "string" ? cf.label : (typeof cf.name === "string" ? cf.name : undefined),
+        });
+      }
+    }
+    const configuredBusinesses = [...new Set(docs
+      .filter((doc) => Array.isArray(doc.filterConfig) && doc.filterConfig.length > 0 && doc.businessId != null)
+      .map((doc) => String(doc.businessId)))];
+    const matchingTypes = docs.filter((doc) => productTypeSlug(doc) === group);
+    const matchingBusinesses = [...new Set(matchingTypes
+      .filter((doc) => doc.businessId != null)
+      .map((doc) => String(doc.businessId)))];
+    const businessId = env.ERP_ECOMMERCE_BUSINESS_ID
+      ?? (configuredBusinesses.length === 1 ? configuredBusinesses[0] : matchingBusinesses.length === 1 ? matchingBusinesses[0] : undefined);
 
-  if (!businessId && (configuredBusinesses.length > 1 || matchingBusinesses.length > 1)) {
-    throw new Error("ERP_ECOMMERCE_BUSINESS_ID is required when the ERP has multiple e-commerce businesses.");
-  }
+    if (!businessId && (configuredBusinesses.length > 1 || matchingBusinesses.length > 1)) {
+      throw new Error("ERP_ECOMMERCE_BUSINESS_ID is required when the ERP has multiple e-commerce businesses.");
+    }
 
     const typeDocs = matchingTypes.filter((doc) => String(doc.businessId ?? "") === businessId);
-    const productTypes = [...new Set(typeDocs
+    const resolvedTypes = [...new Set(typeDocs
       .map((doc) => typeof doc.value === "string" ? doc.value.trim() : "")
       .filter(Boolean))];
+    const productTypes = resolvedTypes.length > 0
+      ? resolvedTypes
+      : [...(ERP_CATEGORY_PRODUCT_TYPES[group] ?? [])];
+    const dedupedFilters = new Map<string, StorefrontConfiguredFilter>();
+    for (const f of typeDocs.flatMap((d) => storefrontFilterConfig(d, inactiveKeys, customMeta))) {
+      if (!dedupedFilters.has(f.key)) dedupedFilters.set(f.key, f);
+    }
     return {
       productTypes,
       businessId,
-      configuredFilters: typeDocs.flatMap(storefrontFilterConfig).slice(0, 5),
+      configuredFilters: [...dedupedFilters.values()].slice(0, 12),
     };
   }),
 );
@@ -1298,15 +1363,38 @@ async function getAddOnLabelIds(
  * Read-only reference data, shared by the menu and every listing — cached briefly so it is
  * not recomputed for each of the four header categories on every page.
  */
+const BUILTIN_STORED_KEYS = new Set<string>(Object.values(CLASSIFICATION_FIELDS));
+
 export const getStorefrontClassificationFacets = cache((group: StorefrontCategoryGroup) =>
-  cached(`erp:facets:${group}`, CONFIG_TTL_MS, async (): Promise<Pick<BarcodeFacets, EcommerceClassification | "configuredFilters">> => {
+  cached(`erp:facets:${group}`, CONFIG_TTL_MS, async (): Promise<Pick<BarcodeFacets, EcommerceClassification | "configuredFilters" | "dynamic">> => {
     const config = await getStorefrontFilterConfig(group);
-    const classifications = await measureDb(() => getBarcodeLabels().getProductTypeClassifications(config.productTypes, config.businessId));
+    const dynamicFields = config.configuredFilters
+      .filter((f) => !BUILTIN_STORED_KEYS.has(f.key))
+      .map((f) => f.field);
+    const classifications = await measureDb(() =>
+      dynamicFields.length
+        ? getBarcodeLabels().getProductTypeClassifications(config.productTypes, config.businessId, dynamicFields)
+        : getBarcodeLabels().getProductTypeClassifications(config.productTypes, config.businessId),
+    );
     const activeClassifications: Pick<BarcodeFacets, EcommerceClassification> = {};
+    const dynamic: Record<string, import("@/domain/types").FacetOption[]> = {};
     for (const filter of config.configuredFilters) {
-      activeClassifications[filter.key] = classifications[filter.key] ?? [];
+      if (BUILTIN_STORED_KEYS.has(filter.key)) {
+        activeClassifications[filter.key as EcommerceClassification] = classifications[filter.key] ?? [];
+      } else {
+        dynamic[filter.paramKey] = classifications[filter.field] ?? [];
+      }
     }
-    return { ...activeClassifications, configuredFilters: config.configuredFilters };
+    return {
+      ...activeClassifications,
+      ...(Object.keys(dynamic).length ? { dynamic } : {}),
+      configuredFilters: config.configuredFilters.map(({ key, field, paramKey, label, selectionMode }) => ({
+        key,
+        ...(paramKey !== key ? { field, paramKey } : {}),
+        label,
+        selectionMode,
+      })),
+    };
   }),
 );
 
@@ -1418,7 +1506,6 @@ function ecommerceImage(refs: unknown[]): string | undefined {
 /** Only verified barcode photos should prevent the ERP e-commerce image from being used as fallback. */
 async function ownPhotoLoads(image?: string): Promise<boolean> {
   if (!image) return false;
-  if (isErpFilePath(image)) return true;
   return (await measureExternal(() => probeImage(image))) !== false;
 }
 
@@ -1479,7 +1566,6 @@ export async function withEcommerceDetails(items: BarcodeProduct[]) {
 async function withAvailableImages(items: BarcodeProduct[]): Promise<BarcodeProduct[]> {
   const checked = await mapLimit(items, 8, async (item) => {
     if (!item.image) return undefined;
-    if (isErpFilePath(item.image)) return item;
     if ((await measureExternal(() => probeImage(item.image!))) === false) return undefined;
     return item;
   });
@@ -1504,14 +1590,28 @@ const getBarcodeImageScopes = cache((
   group: EcommerceCategoryGroup,
   subgroupId?: string,
   classifications: EcommerceClassificationFilters = {},
+  dynamicSelection: Array<{ field: string; value: string | string[] }> = [],
 ) => {
-  const cacheKey = `erp:scopes:${group}:${subgroupId ?? ""}:${JSON.stringify(classifications)}`;
+  const cacheKey = `erp:scopes:${group}:${subgroupId ?? ""}:${JSON.stringify(classifications)}:${JSON.stringify(dynamicSelection)}`;
   return cached(cacheKey, CONFIG_TTL_MS, async () => {
     const { productTypes, businessId, configuredFilters } = await getStorefrontFilterConfig(group);
     const hasClassifications = Object.values(classifications).some(Boolean);
-    const labelIds = measureDb(() => hasClassifications
-      ? getBarcodeLabels().getLabelIdsForProductTypes(productTypes, subgroupId, undefined, classifications, businessId)
-      : getBarcodeLabels().getLabelIdsForProductTypes(productTypes, subgroupId, undefined, undefined, businessId));
+    const hasDynamic = dynamicSelection.length > 0;
+    const labelIds = measureDb(() => {
+      if (hasDynamic) {
+        return getBarcodeLabels().getLabelIdsForProductTypes(
+          productTypes,
+          subgroupId,
+          undefined,
+          hasClassifications ? classifications : undefined,
+          businessId,
+          dynamicSelection,
+        );
+      }
+      return hasClassifications
+        ? getBarcodeLabels().getLabelIdsForProductTypes(productTypes, subgroupId, undefined, classifications, businessId)
+        : getBarcodeLabels().getLabelIdsForProductTypes(productTypes, subgroupId, undefined, undefined, businessId);
+    });
     return { labelIds: await labelIds, productTypes, businessId, configuredFilters };
   });
 });
@@ -1554,6 +1654,21 @@ async function loadBarcodeImageCatalog(group: StorefrontCategoryGroup, page: num
     if (!visibleClassificationKeys.has(key)) delete classifications[key];
   }
 
+  const rawDynamic = filters.dynamicFilters ?? {};
+  const dynamicEntries = Object.entries(rawDynamic).filter(([, v]) =>
+    (Array.isArray(v) ? v : [v]).some((x) => Boolean(String(x ?? "").trim())),
+  );
+  const dynamicSelection: Array<{ field: string; value: string | string[] }> = [];
+  for (const [paramKey, value] of dynamicEntries) {
+    const matched = configuredFilters.find(
+      (f) => f.paramKey === paramKey || f.key === paramKey || f.field === paramKey,
+    );
+    if (!matched) {
+      return { items: [], total: 0, page, pages: 0 };
+    }
+    dynamicSelection.push({ field: matched.field, value });
+  }
+
   // Add-on categories retain legacy group matches and also include active, published products
   // matching the configured Product Type, so stale group membership does not hide a product.
   const [scopeResult, excludedBarcodes] = await Promise.all([
@@ -1564,7 +1679,7 @@ async function loadBarcodeImageCatalog(group: StorefrontCategoryGroup, page: num
           productTypes: [] as string[],
           businessId: undefined,
         }))
-      : getBarcodeImageScopes(group as EcommerceCategoryGroup, subgroup, classifications).then((r) => ({ ...r, isAddOn: false })),
+      : getBarcodeImageScopes(group as EcommerceCategoryGroup, subgroup, classifications, dynamicSelection).then((r) => ({ ...r, isAddOn: false })),
     inactiveBarcodes(),
   ]);
 
@@ -1575,43 +1690,42 @@ async function loadBarcodeImageCatalog(group: StorefrontCategoryGroup, page: num
   const normalizedQ = normalizeBarcode(rawQ);
   const isBarcode = isBarcodeLike(rawQ);
 
-  // Exact barcode search takes absolute priority within category listings
+  // Exact barcode search must still respect published + active + valid image eligibility!
   if (isBarcode && normalizedQ) {
     const exactCatalog = await measureDb(() => barcodeLabels.list({
+      labelIds,
+      excludedBarcodes,
       barcodes: [normalizedQ],
       availableOnly: false,
       resolveImages: true,
       limit: 1,
       page: 1,
     }));
-    if (exactCatalog.items.length > 0) {
-      const items = await withProductWebOverrides(await withEcommerceDetails(exactCatalog.items));
-      return {
-        items,
-        total: 1,
-        page: 1,
-        pages: 1,
-      };
-    } else {
-      return {
-        items: [],
-        total: 0,
-        page: 1,
-        pages: 0,
-      };
-    }
+    const validExact = exactCatalog.items.length > 0
+      ? await withAvailableImages(
+          await withProductWebOverrides(await withEcommerceDetails(exactCatalog.items)),
+        )
+      : [];
+    return {
+      items: validExact,
+      total: validExact.length,
+      page: 1,
+      pages: validExact.length > 0 ? 1 : 0,
+    };
   }
 
   const hasClassifications = !isAddOn && Object.values(classifications).some(Boolean);
+  const hasDynamic = !isAddOn && dynamicSelection.length > 0;
   const ecommerceConfig = scopeResult;
   const ecommerceMatches = !isAddOn && q?.trim()
-    ? hasClassifications
+    ? (hasClassifications || hasDynamic)
       ? await measureDb(() => barcodeLabels.getLabelIdsForProductTypes(
           ecommerceConfig.productTypes,
           subgroup,
           q,
-          classifications,
+          hasClassifications ? classifications : undefined,
           ecommerceConfig.businessId,
+          ...(hasDynamic ? [dynamicSelection] : []),
         ))
       : await measureDb(() => barcodeLabels.getLabelIdsForProductTypes(ecommerceConfig.productTypes, subgroup, q, undefined, ecommerceConfig.businessId))
     : [];
@@ -1642,16 +1756,22 @@ async function loadBarcodeImageCatalog(group: StorefrontCategoryGroup, page: num
     limit: detailView ? 1 : limit,
   }));
   // ERP details first (they may replace the primary image), then description + gallery overrides.
-  // A product the ERP holds no loadable photo for is not shown at all (no "Photo unavailable" cards).
+  // A product with no valid accessible photo is excluded completely from customer-facing listings.
   const items = await withAvailableImages(
     await withProductWebOverrides(await withEcommerceDetails(catalog.items)),
   );
+  const dropped = Math.max(0, catalog.items.length - items.length);
+  const total = detailView
+    ? Number(items.length > 0)
+    : Math.max(items.length, catalog.total - dropped);
+  const pages = detailView
+    ? Number(items.length > 0)
+    : (total > 0 ? Math.max(1, Math.ceil(total / limit)) : 0);
   return {
     items,
-    // Paging stays the database's: probing every barcode would cost a request per SKU.
-    total: detailView ? Number(items.length > 0) : catalog.total,
-    page: detailView ? 1 : catalog.page,
-    pages: detailView ? Number(items.length > 0) : catalog.pages,
+    total,
+    page: detailView ? 1 : (total === 0 ? 1 : catalog.page),
+    pages,
   };
 }
 

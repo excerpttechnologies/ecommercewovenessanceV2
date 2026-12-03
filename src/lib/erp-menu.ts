@@ -1,5 +1,6 @@
 import { redactMongoUri } from "@/lib/db";
 import { ERP_CATEGORY_PRODUCT_TYPES, getStorefrontClassificationFacets, type StorefrontCategoryGroup } from "@/lib/barcode-image-series";
+import type { FacetOption } from "@/domain/types";
 import type { MenuNode } from "@/repositories/web/site.repository";
 
 function erpCategorySlug(node: MenuNode): StorefrontCategoryGroup | null {
@@ -18,18 +19,26 @@ export async function withErpFilterColumns(menu: MenuNode[]): Promise<MenuNode[]
     if (!slug) return top;
     try {
       const facets = await getStorefrontClassificationFacets(slug);
-      const columns: MenuNode[] = (facets.configuredFilters ?? []).flatMap(({ key, label }) => {
-        const options = facets[key] ?? [];
+      const builtInMap: Record<string, FacetOption[] | undefined> = {
+        weave: facets.weave,
+        fabric: facets.fabric,
+        craft: facets.craft,
+        occasion: facets.occasion,
+        color: facets.color,
+      };
+      const columns: MenuNode[] = (facets.configuredFilters ?? []).flatMap(({ key, paramKey, label }) => {
+        const urlKey = paramKey || key;
+        const options: FacetOption[] = (urlKey === key ? builtInMap[key] : facets.dynamic?.[urlKey]) ?? builtInMap[key] ?? [];
         if (!options.length) return [];
         return [{
-          id: `${top.id}-erp-${key}`,
+          id: `${top.id}-erp-${urlKey}`,
           label,
           kind: "group" as const,
           children: options.map((option, index) => ({
-            id: `${top.id}-erp-${key}-${index + 1}`,
+            id: `${top.id}-erp-${urlKey}-${index + 1}`,
             label: option.label,
             kind: "link" as const,
-            href: `/collections/${slug}?${key}=${encodeURIComponent(option.value)}`,
+            href: `/collections/${slug}?${encodeURIComponent(urlKey)}=${encodeURIComponent(option.value)}`,
             children: [],
           })),
         }];

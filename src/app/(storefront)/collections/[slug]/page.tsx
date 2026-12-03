@@ -371,9 +371,27 @@ const FILTER_ONLY_KEYS = ["q", "group", "business", "status", "uomType", "subgro
  * Canonical + robots for a listing URL: page 2+ is its own canonical page; filtered, sorted or searched
  * views are noindex,follow with the plain collection as canonical, so they never compete with it.
  */
+function dynamicFilterParams(sp: SP): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const [k, raw] of Object.entries(sp)) {
+    if (!k.startsWith("filter_")) continue;
+    const vals = (Array.isArray(raw) ? raw : [raw])
+      .flatMap((v) => String(v ?? "").split(","))
+      .map((v) => v.trim())
+      .filter(Boolean);
+    if (vals.length) out[k] = vals;
+  }
+  return out;
+}
+
+function hasAnyFilterParam(sp: SP, keys: readonly string[]): boolean {
+  return keys.some((k) => Boolean(firstParam(sp[k])))
+    || Object.entries(sp).some(([k, raw]) => k.startsWith("filter_") && Boolean(firstParam(raw)));
+}
+
 function listingIndexing(slug: string, sp: SP, title: string, description: string, image?: string): Metadata {
   const page = pageNumber(sp);
-  const narrowed = NARROWING_KEYS.some((k) => firstParam(sp[k]));
+  const narrowed = hasAnyFilterParam(sp, NARROWING_KEYS);
   const canonical = page > 1 && !narrowed ? `/collections/${slug}?page=${page}` : `/collections/${slug}`;
   const pagedTitle = page > 1 ? `${title} – Page ${page}` : title;
   return {
@@ -424,6 +442,7 @@ export default async function CollectionPage({ params, searchParams }: { params:
     const page = pageNumber(sp);
     const rawSubgroup = firstParam(sp.subgroup) || firstParam(sp.category);
     const subgroup = rawSubgroup && rawSubgroup.toLowerCase() !== "all" ? rawSubgroup : undefined;
+    const dynamicFilters = dynamicFilterParams(sp);
     const filters = {
       group: firstParam(sp.group),
       business: firstParam(sp.business),
@@ -435,6 +454,7 @@ export default async function CollectionPage({ params, searchParams }: { params:
       craft: allParams(sp.craft),
       occasion: allParams(sp.occasion),
       color: allParams(sp.color),
+      ...(Object.keys(dynamicFilters).length ? { dynamicFilters } : {}),
       q: firstParam(sp.q),
       // NEW (price filter)
       priceMin: numParam(sp.priceMin),
@@ -517,7 +537,7 @@ export default async function CollectionPage({ params, searchParams }: { params:
             {result.items.length ? (
               <BarcodeProductGrid items={result.items} collectionSlug={slug} layout={layout} />
             ) : (
-              <EmptyResult newArrivals={slug === "new-arrivals"} filtered={FILTER_ONLY_KEYS.some((k) => firstParam(sp[k]))} />
+              <EmptyResult newArrivals={slug === "new-arrivals"} filtered={hasAnyFilterParam(sp, FILTER_ONLY_KEYS)} />
             )}
             <Suspense><Pagination page={result.page} pages={result.pages} /></Suspense>
             </div>

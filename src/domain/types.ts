@@ -806,7 +806,9 @@ export interface BarcodeFacets {
   business: FacetOption[];
   uomType: FacetOption[];
   configuredFilters?: {
-    key: "weave" | "fabric" | "craft" | "occasion" | "color";
+    key: string;
+    field?: string;
+    paramKey?: string;
     label: string;
     selectionMode: "single" | "multiple";
   }[];
@@ -816,6 +818,7 @@ export interface BarcodeFacets {
   craft?: FacetOption[];
   occasion?: FacetOption[];
   color?: FacetOption[];
+  dynamic?: Record<string, FacetOption[]>;
   total: number;
 }
 

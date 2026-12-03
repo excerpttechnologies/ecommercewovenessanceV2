@@ -80,6 +80,7 @@ export interface BarcodeLabelRepository {
     query?: string,
     classifications?: Partial<Record<"weave" | "fabric" | "craft" | "occasion" | "color", string | string[]>>,
     businessId?: string,
+    dynamicFilters?: Array<{ field: string; value: string | string[] }>,
   ): Promise<string[]>;
   /** Resolve ERP subgroup filters available for active e-commerce product types. */
   getProductTypeSubgroups(productTypes: string[], businessId?: string): Promise<FacetOption[]>;
@@ -87,7 +88,8 @@ export interface BarcodeLabelRepository {
   getProductTypeClassifications(
     productTypes: string[],
     businessId?: string,
-  ): Promise<Partial<Record<"weave" | "fabric" | "craft" | "occasion" | "color", FacetOption[]>>>;
+    dynamicFields?: string[],
+  ): Promise<Partial<Record<string, FacetOption[]>>>;
   /** Filter options with live counts (status, product group, business, UOM type). */
   facets(params?: BarcodeListParams): Promise<BarcodeFacets>;
   /** Newest label carrying this barcode (images not resolved). */

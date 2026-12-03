@@ -17,7 +17,9 @@ import {
   toProductCard,
 } from "@/lib/erp-mapping";
 import { cached } from "@/lib/cache";
-import { getProductMetaMap } from "@/lib/product-meta-cache";
+import { getInactiveBarcodes, getProductMetaMap } from "@/lib/product-meta-cache";
+import { classificationLabel, loadClassificationNames } from "@/lib/erp-classification-names";
+import { mapLimit, probeImage } from "@/lib/erp-images";
 import { escapeRegex } from "@/lib/utils";
 import { normalizeBarcode, isBarcodeLike } from "@/lib/barcode-search";
 import { isNewArrivalSeriesCode, NEW_ARRIVAL_SERIES_REGEX } from "@/lib/new-arrivals";
@@ -326,6 +328,10 @@ export class MongoProductRepository implements ProductRepository {
         if (params.category && !new RegExp(`^${escapeRegex(params.category)}$`, "i").test(productCategory)) {
           return { items: [], total: 0, page: 1, limit, pages: 0 };
         }
+        const matchedEcom = await this.filterEcomByFilters(db, [exactEcomByBarcode], params.filters);
+        if (!matchedEcom.length) {
+          return { items: [], total: 0, page: 1, limit, pages: 0 };
+        }
 
         const inStockLabels = exactBarcodeLabels.filter((l) => String(l[B.status] ?? "").toUpperCase() === "IN_STOCK");
         const bQty = inStockLabels.reduce((sum, l) => sum + (Number(l[B.qty]) || Number(l[B.qtyText]) || 0), 0);
@@ -375,12 +381,13 @@ export class MongoProductRepository implements ProductRepository {
           isNewArrival: isNewArrivalSeriesCode(normalizedQuery),
         };
 
+        const validItems = await this.finalizeCards([singleProduct]);
         return {
-          items: [singleProduct],
-          total: 1,
+          items: validItems,
+          total: validItems.length,
           page: 1,
           limit,
-          pages: 1,
+          pages: validItems.length ? 1 : 0,
         };
       }
 
@@ -389,7 +396,7 @@ export class MongoProductRepository implements ProductRepository {
       // -------------------------------------------------------------
       const exactCodeEcomDocs = await db.collection(ERP_BARCODE_COLLECTIONS.ecommerceProducts).find({
         isPublished: true,
-        status: "active",
+        status: { $in: ["active", "Active", "ACTIVE"] },
         $or: [
           { ecommItemCode: normalizedQuery },
           { itemCode: normalizedQuery },
@@ -397,9 +404,10 @@ export class MongoProductRepository implements ProductRepository {
       }).toArray();
 
       if (exactCodeEcomDocs.length > 0) {
-        const filteredEcom = params.category
+        const categoryFiltered = params.category
           ? exactCodeEcomDocs.filter((p) => new RegExp(`^${escapeRegex(params.category!)}$`, "i").test(p.productType || ""))
           : exactCodeEcomDocs;
+        const filteredEcom = await this.filterEcomByFilters(db, categoryFiltered, params.filters);
 
         const codeItems: ProductCard[] = [];
         for (const p of filteredEcom) {
@@ -465,12 +473,13 @@ export class MongoProductRepository implements ProductRepository {
           });
         }
 
+        const validCodeItems = await this.finalizeCards(codeItems);
         return {
-          items: codeItems,
-          total: codeItems.length,
+          items: validCodeItems,
+          total: validCodeItems.length,
           page: 1,
           limit,
-          pages: 1,
+          pages: validCodeItems.length ? 1 : 0,
         };
       }
 
@@ -546,7 +555,8 @@ export class MongoProductRepository implements ProductRepository {
       ];
     }
 
-    const ecomDocs = await db.collection(ERP_BARCODE_COLLECTIONS.ecommerceProducts).find(ecomFilter).toArray();
+    const rawEcomDocs = await db.collection(ERP_BARCODE_COLLECTIONS.ecommerceProducts).find(ecomFilter).toArray();
+    const ecomDocs = await this.filterEcomByFilters(db, rawEcomDocs, params.filters);
 
     // 3. Map parent ecommerce products
     const items: ProductCard[] = [];
@@ -684,11 +694,11 @@ export class MongoProductRepository implements ProductRepository {
       });
     }
 
-    // 6. Overlay productWebMeta if available (in-memory SWR)
-    await this.applyProductWebMeta(items);
+    // 6. Overlay productWebMeta, hide website-inactive SKUs, and verify valid accessible images
+    const visibleItems = await this.finalizeCards(items);
 
-    const total = items.length;
-    const paginatedItems = items.slice((page - 1) * limit, page * limit);
+    const total = visibleItems.length;
+    const paginatedItems = visibleItems.slice((page - 1) * limit, page * limit);
 
     return {
       items: paginatedItems,
@@ -697,6 +707,88 @@ export class MongoProductRepository implements ProductRepository {
       limit,
       pages: Math.max(1, Math.ceil(total / limit)),
     };
+  }
+
+  private async filterEcomByFilters(
+    db: NonNullable<Connection["db"]>,
+    docs: AnyDoc[],
+    filters?: ProductListParams["filters"],
+  ): Promise<AnyDoc[]> {
+    if (!docs.length || !filters) return docs;
+    const activeEntries = Object.entries(filters).filter(([, vals]) => Array.isArray(vals) && vals.length > 0);
+    if (!activeEntries.length) return docs;
+
+    const fieldMap: Record<string, { ids: string; text: string }> = {
+      fabric: { ids: "byFabric", text: "fabricDescription" },
+      weave: { ids: "byWeave", text: "weaveDescription" },
+      craft: { ids: "byCraft", text: "craftDescription" },
+      occasion: { ids: "byOccasion", text: "occasionDescription" },
+      color: { ids: "byColour", text: "colourDescription" },
+      motif: { ids: "byDesign", text: "designDescription" },
+      border: { ids: "byBorder", text: "borderDescription" },
+    };
+
+    const allIds: string[] = [];
+    for (const d of docs) {
+      for (const { ids } of Object.values(fieldMap)) {
+        const arr = Array.isArray(d[ids]) ? d[ids] : [];
+        for (const v of arr) {
+          if (v != null) allIds.push(String(v));
+        }
+      }
+    }
+    const fakeConn = { db } as Connection;
+    const names = await loadClassificationNames(fakeConn, allIds);
+
+    return docs.filter((doc) =>
+      activeEntries.every(([key, selected]) => {
+        const cfg = fieldMap[key];
+        const expected = selected!.map((s) => s.trim().toLowerCase()).filter(Boolean);
+        const rawVals: string[] = [];
+        if (cfg) {
+          const ids = Array.isArray(doc[cfg.ids]) ? doc[cfg.ids] : [];
+          for (const id of ids) rawVals.push(String(id));
+          if (typeof doc[cfg.text] === "string" && doc[cfg.text].trim()) rawVals.push(doc[cfg.text]);
+        }
+        const custom = doc.customFilters && typeof doc.customFilters === "object" ? doc.customFilters[key] : undefined;
+        if (Array.isArray(custom)) {
+          for (const c of custom) rawVals.push(String(c));
+        }
+        return rawVals.some((val) => {
+          const lower = val.trim().toLowerCase();
+          const label = classificationLabel(val.trim(), names)?.toLowerCase();
+          return expected.includes(lower) || Boolean(label && expected.includes(label));
+        });
+      }),
+    );
+  }
+
+  private async finalizeCards<T extends ProductCard>(cards: T[]): Promise<T[]> {
+    if (!cards.length) return cards;
+    await this.applyProductWebMeta(cards);
+    return this.verifyVisibleWithImages(cards);
+  }
+
+  private async verifyVisibleWithImages<T extends { sku: string; images: string[] }>(entries: T[]): Promise<T[]> {
+    if (!entries.length) return entries;
+    let inactiveSet = new Set<string>();
+    try {
+      inactiveSet = new Set((await getInactiveBarcodes()).map((s) => s.trim().toUpperCase()));
+    } catch {
+      // best-effort web meta exclusion
+    }
+    const checked = await mapLimit(entries, 12, async (entry) => {
+      if (inactiveSet.has(entry.sku.trim().toUpperCase())) return undefined;
+      const validImages: string[] = [];
+      for (const img of entry.images ?? []) {
+        if (!img) continue;
+        const ok = await probeImage(img);
+        if (ok !== false) validImages.push(img);
+      }
+      if (!validImages.length) return undefined;
+      return { ...entry, images: validImages };
+    });
+    return checked.filter((c): c is T => Boolean(c));
   }
 
   private async applyProductWebMeta(items: ProductCard[]): Promise<void> {
@@ -739,21 +831,56 @@ export class MongoProductRepository implements ProductRepository {
 
     if (conn.db) {
       try {
-        const weaves = await conn.db.collection("byweave").find({ isActive: { $ne: false } }).limit(50).toArray();
-        if (weaves.length) {
-          groups.push({
-            key: "weave",
-            label: "Weave",
-            options: weaves.map((w) => ({ value: String(w.name || w._id), label: String(w.name || w._id), count: 1 })),
-          });
-        }
-        const fabrics = await conn.db.collection("byfabric").find({ isActive: { $ne: false } }).limit(50).toArray();
-        if (fabrics.length) {
-          groups.push({
-            key: "fabric",
-            label: "Fabric",
-            options: fabrics.map((f) => ({ value: String(f.name || f._id), label: String(f.name || f._id), count: 1 })),
-          });
+        const fakeConn = { db: conn.db } as Connection;
+        const ecomQuery: AnyDoc = {
+          isPublished: true,
+          status: { $in: ["active", "Active", "ACTIVE"] },
+          ...(params.category ? { productType: new RegExp(`^${escapeRegex(params.category)}$`, "i") } : {}),
+        };
+        const ecomDocs = await conn.db.collection(ERP_BARCODE_COLLECTIONS.ecommerceProducts)
+          .find(ecomQuery, {
+            projection: {
+              byWeave: 1, byFabric: 1, byCraft: 1, byOccasion: 1, byColour: 1,
+              weaveDescription: 1, fabricDescription: 1, craftDescription: 1, occasionDescription: 1, colourDescription: 1,
+              imageStatus: 1, image: 1,
+            },
+          })
+          .toArray();
+        const withImage = ecomDocs.filter((d) => d.imageStatus !== "missing" && d.imageStatus !== "broken");
+        const defs: Array<[FilterKey, string, string, string]> = [
+          ["fabric", "By Fabrics", "byFabric", "fabricDescription"],
+          ["weave", "By Weave", "byWeave", "weaveDescription"],
+          ["craft", "By Craft", "byCraft", "craftDescription"],
+          ["occasion", "By Occasion", "byOccasion", "occasionDescription"],
+          ["color", "By Colour", "byColour", "colourDescription"],
+        ];
+        const allIds = withImage.flatMap((d) => defs.flatMap(([, , field]) =>
+          (Array.isArray(d[field]) ? d[field] : []).map((id) => String(id)),
+        ));
+        const names = await loadClassificationNames(fakeConn, allIds);
+        for (const [key, label, idField, textField] of defs) {
+          const counts = new Map<string, number>();
+          for (const d of withImage) {
+            const seen = new Set<string>();
+            const vals = [
+              ...(Array.isArray(d[idField]) ? d[idField].map((id) => String(id)) : []),
+              ...(typeof d[textField] === "string" && d[textField].trim() ? [d[textField].trim()] : []),
+            ];
+            for (const v of vals) {
+              const resolved = classificationLabel(v, names);
+              if (resolved) seen.add(resolved);
+            }
+            for (const r of seen) counts.set(r, (counts.get(r) ?? 0) + 1);
+          }
+          if (counts.size) {
+            groups.push({
+              key,
+              label,
+              options: [...counts.entries()]
+                .map(([value, count]) => ({ value, label: value, count }))
+                .sort((a, b) => a.label.localeCompare(b.label)),
+            });
+          }
         }
       } catch {
         // classifications lookup is best-effort
@@ -806,7 +933,7 @@ export class MongoProductRepository implements ProductRepository {
           }
         ).toArray(),
         db.collection(ERP_BARCODE_COLLECTIONS.ecommerceProducts).findOne(
-          { publishedBarcodes: upperSku, isPublished: true },
+          { publishedBarcodes: upperSku, isPublished: true, status: { $in: ["active", "Active", "ACTIVE"] } },
           {
             projection: {
               displayName: 1,
@@ -871,8 +998,8 @@ export class MongoProductRepository implements ProductRepository {
           tags: [],
         };
 
-        const hydrated = await this.hydrate([product]);
-        return hydrated[0] ?? product;
+        const hydrated = await this.verifyVisibleWithImages(await this.hydrate([product]));
+        return hydrated[0] ?? null;
       }
 
       // 2. Fallback: Try parent ecommerceproduct directly
@@ -968,8 +1095,8 @@ export class MongoProductRepository implements ProductRepository {
           tags: [],
         };
 
-        const hydrated = await this.hydrate([product]);
-        return hydrated[0] ?? product;
+        const hydrated = await this.verifyVisibleWithImages(await this.hydrate([product]));
+        return hydrated[0] ?? null;
       }
 
       return null;
@@ -1124,7 +1251,7 @@ export class MongoProductRepository implements ProductRepository {
 
 
 
-return this.hydrate(products);
+      return this.verifyVisibleWithImages(await this.hydrate(products));
     };
 
     if (options?.skipCache) {
@@ -1155,6 +1282,7 @@ return this.hydrate(products);
         const ecom = await conn.db.collection(ERP_BARCODE_COLLECTIONS.ecommerceProducts).findOne({
           slug,
           isPublished: true,
+          status: { $in: ["active", "Active", "ACTIVE"] },
         });
         if (ecom) {
           const sku = String(ecom.barcode || ecom.ecommItemCode || "");
@@ -1176,7 +1304,7 @@ return this.hydrate(products);
   async list(params: ProductListParams): Promise<Paginated<ProductCard>> {
     if (await this.isErpMode()) {
       if (!params.q?.trim()) {
-        const cacheKey = `erp:list:${params.category ?? "all"}:${params.page ?? 1}:${params.limit ?? 24}:${params.sort ?? "default"}:${params.inStock ? 1 : 0}:${params.priceMin ?? ""}:${params.priceMax ?? ""}`;
+        const cacheKey = `erp:list:${params.category ?? "all"}:${params.page ?? 1}:${params.limit ?? 24}:${params.sort ?? "default"}:${params.inStock ? 1 : 0}:${params.priceMin ?? ""}:${params.priceMax ?? ""}:${JSON.stringify(params.filters ?? {})}`;
         return cached(cacheKey, 60_000, () => this.erpList(params));
       }
       return this.erpList(params);
@@ -1609,8 +1737,8 @@ return this.hydrate(products);
       if (items.length >= limit) break;
     }
 
-    await this.applyProductWebMeta(items);
-    return items;
+      const hydrated = await this.finalizeCards(items);
+      return hydrated.slice(0, limit);
   }
 
   private async mockRelatedForSearch(

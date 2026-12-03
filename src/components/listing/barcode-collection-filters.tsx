@@ -66,25 +66,68 @@ function useFilterUrl() {
   return { sp, update, updateMany, clearAll };
 }
 
-type Choice = { key: string; label: string; options: FacetOption[] };
+type Choice = {
+  key: string;
+  label: string;
+  options: FacetOption[];
+  selectionMode?: "single" | "multiple";
+};
 
-/**
- * The customer-facing sidebar keeps exactly two groups: Category and Price.
- * Category uses the ERP group facet, which is the real category of each piece
- * and carries live product counts; every other facet stays out of the UI.
- */
 function facetChoices(facets: BarcodeFacets): Choice[] {
+  const choices: Choice[] = [];
   const categories = [...(facets.group ?? [])]
     .sort((a, b) => b.count - a.count)
     .map((option) => ({ ...option, label: formatCategoryDisplayName(option.label) }));
-
-  return [
-    {
+  if (categories.length) {
+    choices.push({
       key: "group",
       label: "Category",
       options: categories,
-    },
+      selectionMode: "single",
+    });
+  }
+
+  const seenKeys = new Set<string>();
+  const builtInMap: Record<string, FacetOption[] | undefined> = {
+    weave: facets.weave,
+    fabric: facets.fabric,
+    craft: facets.craft,
+    occasion: facets.occasion,
+    color: facets.color,
+  };
+
+  for (const cf of facets.configuredFilters ?? []) {
+    const paramKey = cf.paramKey || cf.key;
+    const options = Object.hasOwn(builtInMap, cf.key)
+      ? builtInMap[cf.key] ?? []
+      : facets.dynamic?.[paramKey] ?? [];
+    if (!options.length || seenKeys.has(paramKey)) continue;
+    seenKeys.add(paramKey);
+    choices.push({
+      key: paramKey,
+      label: cf.label,
+      options,
+      selectionMode: cf.selectionMode ?? "multiple",
+    });
+  }
+
+  const fallbackOrder: Array<[string, string, FacetOption[] | undefined]> = [
+    ["fabric", "By Fabrics", facets.fabric],
+    ["weave", "By Weave", facets.weave],
+    ["craft", "By Craft", facets.craft],
+    ["occasion", "By Occasion", facets.occasion],
+    ["color", "By Colour", facets.color],
   ];
+  if (!(facets.configuredFilters?.length)) {
+    for (const [key, label, opts] of fallbackOrder) {
+      if (opts?.length && !seenKeys.has(key)) {
+        seenKeys.add(key);
+        choices.push({ key, label, options: opts, selectionMode: "multiple" });
+      }
+    }
+  }
+
+  return choices;
 }
 
 /** Whole rupees only; anything else is treated as empty. */
@@ -208,9 +251,30 @@ function FilterBody({
         </button>
       </form>
 
-      {choices.map(({ key, label, options }) => {
-        const current = sp.get(key) ?? "";
-        const allLabel = label === "Category" ? "All categories" : `All ${label.toLowerCase()}`;
+      {choices.map(({ key, label, options, selectionMode }) => {
+        const selectedValues = sp
+          .getAll(key)
+          .flatMap((v) => v.split(","))
+          .map((v) => v.trim())
+          .filter(Boolean);
+        const selectedSet = new Set(selectedValues.map((v) => v.toLowerCase()));
+        const isMulti = selectionMode === "multiple";
+        const allLabel = label === "Category"
+          ? "All categories"
+          : label.toLowerCase().startsWith("by ")
+            ? `All ${label.slice(3).toLowerCase()}`
+            : `All ${label.toLowerCase()}`;
+        const toggleOption = (optionValue: string) => {
+          if (!isMulti) {
+            update(key, selectedSet.has(optionValue.toLowerCase()) ? "" : optionValue);
+            return;
+          }
+          const lower = optionValue.toLowerCase();
+          const next = selectedSet.has(lower)
+            ? selectedValues.filter((v) => v.toLowerCase() !== lower)
+            : [...selectedValues, optionValue];
+          update(key, next.join(","));
+        };
         return (
           <FilterGroup key={key} title={label} defaultOpen>
             <ul className="space-y-0.5">
@@ -218,7 +282,7 @@ function FilterBody({
                 <OptionRow
                   label={allLabel}
                   count={total}
-                  active={!current}
+                  active={selectedValues.length === 0}
                   onClick={() => update(key, "")}
                 />
               </li>
@@ -227,8 +291,8 @@ function FilterBody({
                   <OptionRow
                     label={option.label}
                     count={option.count}
-                    active={current === option.value}
-                    onClick={() => update(key, current === option.value ? "" : option.value)}
+                    active={selectedSet.has(option.value.toLowerCase())}
+                    onClick={() => toggleOption(option.value)}
                   />
                 </li>
               ))}
@@ -246,11 +310,13 @@ function FilterBody({
 export function BarcodeFilterSidebar({ facets }: Props) {
   const { sp, clearAll } = useFilterUrl();
   const choices = facetChoices(facets);
-  const activeCount = [
-    ...PRICE_KEYS,
-    ...choices.map((choice) => choice.key),
+  const dynamicUrlKeys = Array.from(sp.keys()).filter((k) => k.startsWith("filter_"));
+  const activeCount = new Set([
+    ...PRICE_KEYS.filter((key) => sp.get(key)),
+    ...choices.map((choice) => choice.key).filter((key) => sp.get(key)),
+    ...dynamicUrlKeys.filter((key) => sp.get(key)),
     ...(sp.get("q") ? ["q"] : []),
-  ].filter((key) => sp.get(key)).length;
+  ]).size;
 
   return (
     <aside aria-label="Product filters" className="hidden lg:block">
@@ -293,11 +359,13 @@ export function BarcodeCollectionFilters({ facets }: Props) {
   useEffect(() => setMounted(true), []);
 
   const choices = facetChoices(facets);
-  const activeCount = [
-    ...PRICE_KEYS,
-    ...choices.map((choice) => choice.key),
+  const dynamicUrlKeys = Array.from(sp.keys()).filter((k) => k.startsWith("filter_"));
+  const activeCount = new Set([
+    ...PRICE_KEYS.filter((key) => sp.get(key)),
+    ...choices.map((choice) => choice.key).filter((key) => sp.get(key)),
+    ...dynamicUrlKeys.filter((key) => sp.get(key)),
     ...(sp.get("q") ? ["q"] : []),
-  ].filter((key) => sp.get(key)).length;
+  ]).size;
 
   useEffect(() => {
     if (!open) return;
