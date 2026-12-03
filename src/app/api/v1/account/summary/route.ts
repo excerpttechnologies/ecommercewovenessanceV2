@@ -62,9 +62,7 @@
 import { handler, ok } from "@/lib/api/response";
 import { getCustomerSession } from "@/lib/auth";
 import { getWishlistSkus } from "@/lib/cart-server";
-import { getErpConnection } from "@/lib/db";
 import { barcodeProductToProduct } from "@/lib/erp-mapping";
-import { withErpEcommerceQuantityOverrides } from "@/lib/admin/erp-ecommerce-catalog";
 import { getBarcodeLabels, getCustomers, getMasterData, getOrders } from "@/repositories";
 
 export const dynamic = "force-dynamic";
@@ -82,10 +80,7 @@ export const GET = handler(async () => {
   const found = new Set(products.map((p) => p.sku));
   const missing = skus.filter((k) => !found.has(k));
   const barcodeItems = missing.length
-    ? (await withErpEcommerceQuantityOverrides(
-        await getErpConnection(),
-        await getBarcodeLabels().getByBarcodes(missing),
-      ))
+    ? (await getBarcodeLabels().getByBarcodes(missing))
       .filter((item) => item.status === "IN_STOCK" && (item.qty == null || item.qty > 0))
     : [];
   const all = [...products, ...barcodeItems.map(barcodeProductToProduct)];

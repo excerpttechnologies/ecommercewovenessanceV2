@@ -9,10 +9,6 @@ export function isRemoteImageSource(src: string): boolean {
   return /^(?:https?:)?\/\//i.test(src);
 }
 
-export function toUpperCaseDescription(text?: string | null): string {
-  return text?.toUpperCase() ?? "";
-}
-
 /** URL-safe slug: "Maroon Kanchipuram Silk Saree" -> "maroon-kanchipuram-silk-saree" */
 export function slugify(input: string): string {
   return String(input ?? "")

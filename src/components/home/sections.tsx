@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Award, Truck, ShieldCheck, RotateCcw, Star, Mail, Phone, CircleHelp, ArrowRight, ChevronRight, Clock, MapPin ,Instagram,} from "lucide-react";
+import { Award, Truck, ShieldCheck, RotateCcw, Star, Mail, Phone, CircleHelp, ArrowRight, ChevronRight, Clock, MapPin } from "lucide-react";
 import type { BarcodeProduct, CategoryNode, ProductCard } from "@/domain/types";
 import type { BannerDoc, TestimonialDoc } from "@/models/web/content.models";
 import type { SiteSettings } from "@/repositories/web/site.repository";
@@ -14,7 +14,7 @@ import { NewsletterForm } from "./newsletter-form";
 import { CategoryCircles, type CategoryCircle } from "./category-circles";
 import { ChipScroller } from "./chip-scroller";
 import { LeafSpray, Lotus, LotusDivider } from "@/components/ui/ornaments";
-import { cn, isRemoteImageSource, toUpperCaseDescription } from "@/lib/utils";
+import { cn, isRemoteImageSource } from "@/lib/utils";
 import { businessInfo, e164 } from "@/lib/business";
 import { CATEGORY_SEO } from "@/lib/seo";
 import { ERP_CATEGORY_TITLES } from "@/lib/barcode-image-series";
@@ -149,7 +149,7 @@ export function ErpImageGallery({ title, items }: { title: string; items: Barcod
               )}
             </div>
             <div className="space-y-1 p-3">
-              {item.printDescription && <p className="text-sm font-medium text-ink">{toUpperCaseDescription(item.printDescription)}</p>}
+              {item.printDescription && <p className="text-sm font-medium text-ink">{item.printDescription}</p>}
             </div>
           </article>
         ))}
@@ -159,7 +159,7 @@ export function ErpImageGallery({ title, items }: { title: string; items: Barcod
 }
 
 function getErpProductDescription(item: BarcodeProduct): string {
-  return toUpperCaseDescription(item.printDescription?.trim());
+  return item.printDescription?.trim() ?? "";
 }
 
 /** Soft pink line-art backdrop shared by the chip, review and Instagram sections. */
@@ -259,46 +259,8 @@ export function InstagramStrip({
   if (!items.length) return null;
 
   return (
-    // <section id="instagram" className="scroll-mt-24">
-    //   <Wrap className="pb-6 pt-12">
-    //     <OrnateHeading
-    //       title="On Instagram"
-    //       subtitle={
-    //         handle ? (
-    //           <>
-    //             Follow{" "}
-    //             <Link
-    //               href={href ?? "https://www.instagram.com/"}
-    //               target="_blank"
-    //               rel="noopener noreferrer"
-    //               className="font-medium text-ink"
-    //             >
-    //               {handle}
-    //             </Link>{" "}
-    //             for daily weaves, stories and more
-    //           </>
-    //         ) : (
-    //           "Discover our curated collection"
-    //         )
-    //       }
-    //     />
-    //     <InstagramCarousel items={items} />
-    //   </Wrap>
-    // </section>
-    <section
-      id="instagram"
-      className="scroll-mt-24"
-    >
-      <Wrap className="pb-8 pt-14 sm:pb-10 sm:pt-16">
-        {/* Instagram branding */}
-        <div className="mb-3 flex items-center justify-center gap-2 text-maroon">
-          <Instagram className="h-6 w-6" aria-hidden="true" />
-          <span className="text-xs font-semibold uppercase tracking-[0.2em]">
-            Follow Our Journey
-          </span>
-        </div>
-
-        {/* Section heading */}
+    <section id="instagram" className="scroll-mt-24">
+      <Wrap className="pb-6 pt-12">
         <OrnateHeading
           title="On Instagram"
           subtitle={
@@ -309,7 +271,7 @@ export function InstagramStrip({
                   href={href ?? "https://www.instagram.com/"}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-semibold text-maroon transition-colors hover:text-gold hover:underline"
+                  className="font-medium text-ink"
                 >
                   {handle}
                 </Link>{" "}
@@ -320,11 +282,7 @@ export function InstagramStrip({
             )
           }
         />
-
-        {/* Instagram product images */}
-        <div className="mt-5">
-          <InstagramCarousel items={items} />
-        </div>
+        <InstagramCarousel items={items} />
       </Wrap>
     </section>
   );

@@ -771,8 +771,8 @@ export class MongoProductRepository implements ProductRepository {
 
   private async erpGetBySku(sku: string, options?: { skipCache?: boolean }): Promise<Product | null> {
     if (!sku) return null;
-    const cleanSku = String(sku).trim().toUpperCase();
-    const upperSku = cleanSku;
+    const cleanSku = String(sku).trim();
+    const upperSku = cleanSku.toUpperCase();
     const fetchFresh = async () => {
       const conn = await this.conn();
       if (!conn.db) return null;

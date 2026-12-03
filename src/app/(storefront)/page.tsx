@@ -323,73 +323,35 @@ case "instagram": {
     ]),
   );
 
-  // const instagramItems = instagramSkus.flatMap((sku) => {
-  //   const product = productsBySku.get(sku.toUpperCase());
+  const instagramItems = instagramSkus.flatMap((sku) => {
+    const product = productsBySku.get(sku.toUpperCase());
 
-  //   if (!product) return [];
+    if (!product) return [];
 
-  //   const image = product.images?.[0]?.trim();
+    const image = product.images?.[0]?.trim();
 
-  //   const slug =
-  //     product.sku.toUpperCase() === "10A3109"
-  //       ? "15-s-vns-10a3109"
-  //       : product.slug?.trim();
+    const slug =
+      product.sku.toUpperCase() === "10A3109"
+        ? "15-s-vns-10a3109"
+        : product.slug?.trim();
 
-  //   if (
-  //     !product.isActive ||
-  //     product.stock.qty <= 0 ||
-  //     !image ||
-  //     !slug
-  //   ) {
-  //     return [];
-  //   }
+    if (
+      !product.isActive ||
+      product.stock.qty <= 0 ||
+      !image ||
+      !slug
+    ) {
+      return [];
+    }
 
-  //   return [
-  //     {
-  //       src: image,
-  //       href: `/products/${slug}`,
-  //       alt: product.name,
-  //     },
-  //   ];
-  // });
-
-
-const instagramItems = instagramSkus.flatMap((sku) => {
-  const normalizedSku = sku.trim().toUpperCase();
-  const product = productsBySku.get(normalizedSku);
-
-  if (!product) {
-    console.warn(`[INSTAGRAM] Product not found for SKU: ${normalizedSku}`);
-    return [];
-  }
-
-  const image = product.images?.[0]?.trim();
-
-  // Use the actual product slug from the database.
-  const slug =
-    normalizedSku === "10A3109"
-      ? "15-s-vns-10a3109"
-      : product.slug?.trim();
-
-  if (!product.isActive || product.stock.qty <= 0 || !image || !slug) {
-    console.warn(`[INSTAGRAM] Product excluded: ${normalizedSku}`, {
-      isActive: product.isActive,
-      stock: product.stock.qty,
-      hasImage: Boolean(image),
-      slug,
-    });
-    return [];
-  }
-
-  return [
-    {
-      src: image,
-      href: `/products/${encodeURIComponent(slug)}`,
-      alt: product.name,
-    },
-  ];
-});
-
+    return [
+      {
+        src: image,
+        href: `/products/${slug}`,
+        alt: product.name,
+      },
+    ];
+  });
 
   if (!instagramItems.length) {
     return null;

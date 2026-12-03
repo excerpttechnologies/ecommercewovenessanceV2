@@ -121,7 +121,7 @@ export function MegaMenu({
                     <Icon className="h-[18px] w-[18px]" />
                   </span>
 
-                  {g.label.toUpperCase()}
+                  {g.label}
                 </p>
 
                 {/* Scrollable classification values */}
@@ -134,7 +134,7 @@ export function MegaMenu({
                         className={linkClass}
                       >
                         <span className="min-w-0 truncate whitespace-nowrap">
-                          {l.label.toUpperCase()}
+                          {l.label}
 
                           {l.badge && (
                             <span className="ml-2 rounded-full bg-maroon/10 px-1.5 text-[9px] font-semibold uppercase text-maroon">

@@ -3,13 +3,12 @@
 // (see lib/inventory/order-inventory.ts). Prices and stock still come from RetailERP data.
 import { randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
-import { getErpConnection, getWebConnection } from "@/lib/db";
+import { getWebConnection } from "@/lib/db";
 import { CART_COOKIE, cookieOptions, getCustomerSession } from "@/lib/auth";
 import { computeTotals, type CartLine, type CartTotals, type CouponLike } from "@/lib/pricing";
 import { CartModel, CouponModel, WishlistModel } from "@/models/web/commerce.models";
 import { getBarcodeLabels, getMasterData, getSite } from "@/repositories";
 import { barcodeProductToProduct, isDecimalUnit, stockStatus } from "@/lib/erp-mapping";
-import { withErpEcommerceQuantityOverrides } from "@/lib/admin/erp-ecommerce-catalog";
 import { committedStockByBarcode } from "@/lib/inventory/order-inventory";
 import type { Product } from "@/domain/types";
 
@@ -22,10 +21,7 @@ export interface CartView {
 }
 
 async function getBarcodeProduct(sku: string) {
-  const [item] = await withErpEcommerceQuantityOverrides(
-    await getErpConnection(),
-    await getBarcodeLabels().getByBarcodes([sku]),
-  );
+  const [item] = await getBarcodeLabels().getByBarcodes([sku]);
   if (!item) return null;
   return barcodeProductToProduct(item);
 }
@@ -126,10 +122,7 @@ export async function getCartView(token?: string | null): Promise<CartView> {
     ? await getBarcodeLabels().getByBarcodes(missingSkus)
     : [];
   const barcodeProducts = rawBarcodeProducts.length
-    ? await applyHeldStock(
-        (await withErpEcommerceQuantityOverrides(await getErpConnection(), rawBarcodeProducts))
-          .map(barcodeProductToProduct),
-      )
+    ? await applyHeldStock(rawBarcodeProducts.map(barcodeProductToProduct))
     : [];
   for (const item of barcodeProducts) bySku.set(item.barcode ?? item.sku, item);
   const lines: CartLine[] = [];

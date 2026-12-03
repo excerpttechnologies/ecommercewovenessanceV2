@@ -1,5 +1,4 @@
 import { type Connection } from "mongoose";
-import type { BarcodeProduct } from "@/domain/types";
 import { toObjectIdOrString } from "@/lib/db";
 import { ERP_BARCODE_COLLECTIONS, toImages } from "@/lib/erp-mapping";
 import { classificationLabel, loadClassificationNames } from "@/lib/erp-classification-names";
@@ -196,31 +195,4 @@ export async function loadErpEcommerceCatalogs(
     }
   }
   return catalogs;
-}
-
-export function erpEcommerceCatalogForBarcode(
-  item: ErpEcommerceReference,
-  catalogs: ReadonlyMap<string, ErpEcommerceCatalog>,
-): ErpEcommerceCatalog | undefined {
-  const key = erpEcommerceKey(item.itemId, item.businessId);
-  return (key ? catalogs.get(key) : undefined) ?? catalogs.get(`label:${item.id}`);
-}
-
-export function applyErpEcommerceQuantityOverride<T extends { qty?: number }>(
-  item: T,
-  catalog?: Pick<ErpEcommerceCatalog, "barcodeQtyOverride">,
-): T {
-  const qty = catalog?.barcodeQtyOverride;
-  return qty == null || qty === item.qty ? item : { ...item, qty };
-}
-
-export async function withErpEcommerceQuantityOverrides(
-  connection: Connection,
-  items: BarcodeProduct[],
-): Promise<BarcodeProduct[]> {
-  if (!items.length) return items;
-  const catalogs = await loadErpEcommerceCatalogs(connection, items);
-  return items.map((item) =>
-    applyErpEcommerceQuantityOverride(item, erpEcommerceCatalogForBarcode(item, catalogs)),
-  );
 }

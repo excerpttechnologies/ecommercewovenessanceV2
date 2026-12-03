@@ -6,7 +6,7 @@ import { useRef, useState, type MouseEvent } from "react";
 import { useCart } from "@/hooks/useCart";
 import { useCartLineRemoval } from "@/hooks/useCartLineRemoval";
 import { formatMoney } from "@/lib/currency";
-import { cn, toUpperCaseDescription } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { Button, buttonClass } from "@/components/ui/button";
 import { Empty } from "@/components/ui/empty";
 import { Input } from "@/components/ui/input";
@@ -69,7 +69,7 @@ export function CartPage() {
             {cart.lines.map((l, index) => {
               const removing = isRemoving(l.sku);
               // Same print description the product page shows; barcode items without one fall back to nothing, never to an internal item name.
-              const description = toUpperCaseDescription((l.product.printDescription ?? (l.product.isBarcodeLabel ? "" : l.product.description))?.trim());
+              const description = (l.product.printDescription ?? (l.product.isBarcodeLabel ? "" : l.product.description))?.trim();
               return (
                 <li key={l.sku} className={cn("flex gap-5 py-5", removing && "we-cart-line-out")}>
                   <Link href={l.product.isBarcodeLabel ? `/collections/${/fabric|fabs/i.test(l.product.category) ? "fabrics" : "sarees"}?q=${encodeURIComponent(l.sku)}` : `/products/${l.product.slug}`} className="relative h-36 w-28 shrink-0 overflow-hidden rounded-lg bg-line">

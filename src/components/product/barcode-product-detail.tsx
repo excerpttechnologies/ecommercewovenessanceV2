@@ -18,7 +18,7 @@ import { galleryViewLabel, buildGalleryImages } from "@/lib/product-gallery";
 import { swatchColor } from "@/lib/colour";
 import { getDefaultProductQty } from "@/lib/product-quantity";
 import { isDecimalUnit } from "@/lib/product-quantity";
-import { cn, formatINR, toUpperCaseDescription } from "@/lib/utils";
+import { cn, formatINR } from "@/lib/utils";
 
 type Neighbour = { href: string; name: string } | null;
 
@@ -58,7 +58,7 @@ export function BarcodeProductDetail({ item, categoryTitle, categoryHref, previo
 
   // The storefront shows the barcode as the product title; item names stay internal.
   const codeLabel = `Code ${item.barcode}`;
-  const printDescription = toUpperCaseDescription(item.printDescription?.trim()) || undefined;
+  const printDescription = item.printDescription?.trim() || undefined;
   const availableQty = `${item.qty ?? 0} ${decimalQuantity ? "Mtr" : (item.uom?.trim() || "Pc(s)")}`;
   const canSubmit = inStock && !busy && draftQty > 0;
   const attrs = Object.entries(item.ecommerce?.attributes ?? {}).filter((e): e is [string, string] => Boolean(e[1]));

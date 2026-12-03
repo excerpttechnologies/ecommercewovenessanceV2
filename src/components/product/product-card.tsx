@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ProductCard as Card } from "@/domain/types";
 import { useCart } from "@/hooks/useCart";
-import { isRemoteImageSource, toUpperCaseDescription } from "@/lib/utils";
+import { isRemoteImageSource } from "@/lib/utils";
 import { ComingSoonImage } from "@/components/ui/coming-soon-image";
 import { Price } from "@/components/ui/price";
 import { WishlistButton } from "./wishlist-button";
@@ -38,7 +38,7 @@ export function ProductCard({ p, priority }: { p: Card; priority?: boolean }) {
         <div className="min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Code {p.sku}</p>
           <Link href={productHref} className="line-clamp-2 text-sm font-medium leading-snug text-olive hover:text-maroon">{p.web?.cardTitle || p.name}</Link>
-          <p className="mt-0.5 line-clamp-1 text-xs text-muted">{toUpperCaseDescription(p.web?.cardDescription || [p.fabric, p.color].filter(Boolean).join(" · "))}</p>
+          <p className="mt-0.5 line-clamp-1 text-xs text-muted">{p.web?.cardDescription || [p.fabric, p.color].filter(Boolean).join(" · ")}</p>
           <Price amount={p.pricing.sellingPrice} mrp={p.pricing.mrp} size="sm" className="mt-1.5" />
         </div>
         <ProductCardQuantitySelector

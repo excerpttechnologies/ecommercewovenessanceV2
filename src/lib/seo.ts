@@ -4,7 +4,6 @@ import type { SiteSettings } from "@/repositories/web/site.repository";
 import { env } from "@/lib/env";
 import { businessInfo, e164 } from "@/lib/business";
 import { barcodeProductPath } from "@/lib/paths";
-import { toUpperCaseDescription } from "@/lib/utils";
 import type { StorefrontCategoryGroup } from "@/lib/barcode-image-series";
 
 /* ------------------------------------------------------------------ */
@@ -178,7 +177,7 @@ export function barcodeProductFacts(item: BarcodeProduct) {
   const sellingPrice = item.offerPrice && item.offerPrice < price ? item.offerPrice : price;
   // Storefront titles are barcode-based; ERP item names are never shown to customers.
   const name = `Code ${item.barcode}`;
-  const detail = toUpperCaseDescription(item.printDescription?.trim()) || undefined;
+  const detail = item.printDescription?.trim() || undefined;
   const inStock = item.status === "IN_STOCK" && !(item.qty != null && item.qty <= 0);
   return { price, sellingPrice, name, detail, inStock };
 }
@@ -200,7 +199,7 @@ export function barcodeProductDescription(item: BarcodeProduct, categoryTitle: s
     `Shop ${categoryTitle.toLowerCase()} online at Woven Essence by Temple Fabrics, Bengaluru.`,
   ];
   const text = parts.filter(Boolean).join(" ");
-  return toUpperCaseDescription(text.length > 160 ? `${text.slice(0, 157).trimEnd()}…` : text);
+  return text.length > 160 ? `${text.slice(0, 157).trimEnd()}…` : text;
 }
 
 /* ------------------------------------------------------------------ */

@@ -809,15 +809,6 @@ export interface BarcodeFacets {
     key: "weave" | "fabric" | "craft" | "occasion" | "color";
     label: string;
     selectionMode: "single" | "multiple";
-    placement?: "filter" | "sidebar" | "both";
-  }[];
-  dynamicFilters?: {
-    key: string;
-    field: string;
-    label: string;
-    selectionMode: "single" | "multiple";
-    placement: "filter" | "sidebar" | "both";
-    options: FacetOption[];
   }[];
   subgroup?: FacetOption[];
   weave?: FacetOption[];
@@ -826,15 +817,6 @@ export interface BarcodeFacets {
   occasion?: FacetOption[];
   color?: FacetOption[];
   total: number;
-}
-
-export interface BarcodeDynamicFilterConfig {
-  key: string;
-  field: string;
-  label: string;
-  selectionMode: "single" | "multiple";
-  placement: "filter" | "sidebar" | "both";
-  collection?: string;
 }
 
 export interface ProductFacets {
