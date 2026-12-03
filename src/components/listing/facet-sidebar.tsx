@@ -61,7 +61,7 @@ export function FacetSidebar({ facets }: { facets: ProductFacets }) {
                   <label className="flex cursor-pointer items-center gap-2 text-sm">
                     <input type="checkbox" checked={on} onChange={() => toggle(g.key, o.value)} className="h-4 w-4 rounded accent-[var(--we-maroon)]" />
                     {g.key === "color" && <span className="h-3.5 w-3.5 rounded-full border border-line" style={{ background: o.swatch ?? o.value.toLowerCase() }} />}
-                    <span className={cn("flex-1 text-ink/80", on && "font-medium text-maroon")}>{o.label}</span>
+                    <span className={cn("flex-1 text-ink/80", on && "font-medium text-maroon")}>{o.label.toUpperCase()}</span>
                     <span className="text-[11px] text-muted">{o.count}</span>
                   </label>
                 </li>
@@ -115,7 +115,7 @@ function Group({ title, children, defaultOpen = false }: { title: string; childr
   return (
     <div className="border-b border-line py-3">
       <button onClick={() => setOpen((v) => !v)} className="flex w-full items-center justify-between text-[15px] font-semibold text-olive">
-        {title} <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} />
+        {title.toUpperCase()} <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} />
       </button>
       {open && <div className="mt-3">{children}</div>}
     </div>

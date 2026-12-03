@@ -98,21 +98,14 @@ export function MegaMenu({
           onNavigate?.();
         }
       }}
-      // className={cn(
-      //   "absolute inset-x-0 top-full px-4 pt-2 transition-all duration-200 sm:px-6",
-      //   open
-      //     ? "visible translate-y-0 opacity-100"
-      //     : "invisible -translate-y-1 opacity-0"
-      // )}
       className={cn(
-  "absolute left-0 top-full z-[60] w-max max-w-[calc(100vw-16px)] pt-2 transition-all duration-200",
-  open
-    ? "visible translate-y-0 opacity-100"
-    : "invisible -translate-y-1 opacity-0"
-)}
+        "absolute inset-x-0 top-full px-4 pt-2 transition-all duration-200 sm:px-6",
+        open
+          ? "visible translate-y-0 opacity-100"
+          : "invisible -translate-y-1 opacity-0"
+      )}
     >
-      {/* <div className="mx-auto flex w-fit max-w-site gap-3 overflow-hidden rounded-2xl border border-maroon/10 bg-white p-3 shadow-[0_30px_60px_-30px_rgba(122,18,56,0.45)]"> */}
-       <div className="flex w-max max-w-[calc(100vw-16px)] gap-3 overflow-hidden rounded-2xl border border-maroon/10 bg-white p-3 shadow-[0_30px_60px_-30px_rgba(122,18,56,0.45)]">
+      <div className="mx-auto flex w-fit max-w-site gap-3 overflow-hidden rounded-2xl border border-maroon/10 bg-white p-3 shadow-[0_30px_60px_-30px_rgba(122,18,56,0.45)]">
         <div className="flex min-w-0 divide-x divide-maroon/10">
           {/* Classification groups */}
           {groups.map((g) => {
@@ -128,7 +121,7 @@ export function MegaMenu({
                     <Icon className="h-[18px] w-[18px]" />
                   </span>
 
-                  {g.label}
+                  {g.label.toUpperCase()}
                 </p>
 
                 {/* Scrollable classification values */}
@@ -140,8 +133,8 @@ export function MegaMenu({
                         title={l.label}
                         className={linkClass}
                       >
-                        <span className="min-w-0 truncate whitespace-nowrap uppercase">
-                          {l.label}
+                        <span className="min-w-0 truncate whitespace-nowrap">
+                          {l.label.toUpperCase()}
 
                           {l.badge && (
                             <span className="ml-2 rounded-full bg-maroon/10 px-1.5 text-[9px] font-semibold uppercase text-maroon">

@@ -365,7 +365,7 @@ export function BarcodeCollectionFilters({ facets }: Props) {
         createPortal(
           <div
             className={cn(
-              "fixed inset-0 z-[70] uppercase lg:hidden",
+              "fixed inset-0 z-[70] lg:hidden",
               open ? "pointer-events-auto" : "pointer-events-none",
             )}
             aria-hidden={!open}
@@ -454,7 +454,7 @@ function OptionRow({
           : "font-normal text-ink/75 hover:bg-maroon/[0.04] hover:text-maroon",
       )}
     >
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1 truncate">{label.toUpperCase()}</span>
       {active && <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} aria-hidden="true" />}
       {count != null && (
         <span

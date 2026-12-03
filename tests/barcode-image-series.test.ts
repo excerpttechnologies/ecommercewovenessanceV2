@@ -157,6 +157,71 @@ describe("getBarcodeImageCatalog", () => {
     expect(list).toHaveBeenCalledWith(expect.objectContaining({ labelIds: ["category-label"] }));
   });
 
+  it("applies a selected dynamic filter to every product-type scope in Fabrics", async () => {
+    productTypeDocs = [
+      {
+        value: "FABRICS",
+        ecommerceSlug: "fabrics",
+        businessId: "business-1",
+        filterConfig: [{ key: "byFabrics", displayLabel: "By Fabrics", field: "byFabrics" }],
+      },
+      {
+        value: "SAREES",
+        ecommerceSlug: "sarees",
+        businessId: "business-1",
+      },
+    ];
+
+    await getBarcodeImageCatalog("fabrics", 1, {
+      q: "silk",
+      dynamicFilters: { "filter_by-fabrics": "6b0e51ce1bb20835b538ae7f" },
+    });
+
+    const selection = [{ field: "byFabrics", value: "6b0e51ce1bb20835b538ae7f" }];
+    expect(getLabelIdsForProductTypes).toHaveBeenCalledWith(
+      ["FABRICS"],
+      undefined,
+      undefined,
+      undefined,
+      "business-1",
+      selection,
+    );
+    expect(getLabelIdsForProductTypes).toHaveBeenCalledWith(
+      ["SAREES"],
+      undefined,
+      undefined,
+      undefined,
+      "business-1",
+      selection,
+    );
+    expect(getLabelIdsForProductTypes).toHaveBeenCalledWith(
+      ["FABRICS"],
+      undefined,
+      "silk",
+      undefined,
+      "business-1",
+      selection,
+    );
+    expect(getLabelIdsForProductTypes).toHaveBeenCalledWith(
+      ["SAREES"],
+      undefined,
+      "silk",
+      undefined,
+      "business-1",
+      selection,
+    );
+  });
+
+  it("returns no products for an unknown selected dynamic filter instead of widening the listing", async () => {
+    const result = await getBarcodeImageCatalog("sarees", 1, {
+      dynamicFilters: { "filter_old-fabric-key": "6b0e51ce1bb20835b538ae7f" },
+    });
+
+    expect(result).toMatchObject({ items: [], total: 0, page: 1, pages: 0 });
+    expect(getLabelIdsForProductTypes).not.toHaveBeenCalled();
+    expect(list).not.toHaveBeenCalled();
+  });
+
   it("exposes only the active ERP-configured classification filters", async () => {
     const { getBarcodeImageFilterOptions } = await import("@/lib/barcode-image-series");
 

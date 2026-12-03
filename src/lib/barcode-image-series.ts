@@ -1604,21 +1604,35 @@ const getBarcodeImageScopes = cache((
     }));
     const productTypes = [...new Set(productTypeScopes.flatMap((scope) => scope.productTypes))];
     const hasClassifications = Object.values(classifications).some(Boolean);
-    const labelIds = await measureDb(() => Promise.all(productTypeScopes.map((scope) => {
-      const selectedFilters = scope.dynamicFilters.flatMap((filter) => {
-        const value = selectedDynamicFilters[filter.key];
-        return value == null || (Array.isArray(value) ? value : [value]).every((item) => !item.trim())
-          ? []
-          : [{ field: filter.field, value }];
+    const dynamicFilterByKey = new Map(
+      productTypeScopes.flatMap((scope) => scope.dynamicFilters).map((filter) => [filter.key, filter]),
+    );
+    const requestedDynamicFilters = Object.entries(selectedDynamicFilters)
+      .filter(([, value]) => (Array.isArray(value) ? value : [value]).some((item) => item.trim()));
+    if (requestedDynamicFilters.some(([key]) => !dynamicFilterByKey.has(key))) {
+      return {
+        labelIds: [],
+        productTypes,
+        businessId: configs[0].businessId,
+        productTypeScopes,
+        configuredFilters,
+        selectedDynamicFilters: [],
+      };
+    }
+    const dynamicFilterSelections = requestedDynamicFilters
+      .flatMap(([key, value]) => {
+        const filter = dynamicFilterByKey.get(key);
+        return filter ? [{ field: filter.field, value }] : [];
       });
-      return selectedFilters.length
+    const labelIds = await measureDb(() => Promise.all(productTypeScopes.map((scope) => {
+      return dynamicFilterSelections.length
         ? getBarcodeLabels().getLabelIdsForProductTypes(
             scope.productTypes,
             subgroupId,
             undefined,
             hasClassifications ? classifications : undefined,
             scope.businessId,
-            selectedFilters,
+            dynamicFilterSelections,
           )
         : getBarcodeLabels().getLabelIdsForProductTypes(
             scope.productTypes,
@@ -1634,6 +1648,7 @@ const getBarcodeImageScopes = cache((
       businessId: configs[0].businessId,
       productTypeScopes,
       configuredFilters,
+      selectedDynamicFilters: dynamicFilterSelections,
     };
   });
 });
@@ -1686,6 +1701,7 @@ async function loadBarcodeImageCatalog(group: StorefrontCategoryGroup, page: num
           productTypes: [] as string[],
           businessId: undefined,
           productTypeScopes: [] as StorefrontProductTypeScope[],
+        selectedDynamicFilters: [],
         }))
       : getBarcodeImageScopes(
           group as EcommerceCategoryGroup,
@@ -1697,6 +1713,7 @@ async function loadBarcodeImageCatalog(group: StorefrontCategoryGroup, page: num
   ]);
 
   const { labelIds, isAddOn } = scopeResult;
+  const selectedDynamicFilters = scopeResult.selectedDynamicFilters ?? [];
   if (!labelIds.length) return { items: [], total: 0, page, pages: 0 };
 
   const rawQ = q?.trim();
@@ -1735,20 +1752,14 @@ async function loadBarcodeImageCatalog(group: StorefrontCategoryGroup, page: num
   const ecommerceConfig = scopeResult;
   const ecommerceMatches = !isAddOn && q?.trim()
     ? await measureDb(() => Promise.all(ecommerceConfig.productTypeScopes.map((scope) => {
-        const selectedFilters = scope.dynamicFilters.flatMap((filter) => {
-          const value = filters.dynamicFilters?.[filter.key];
-          return value == null || (Array.isArray(value) ? value : [value]).every((item) => !item.trim())
-            ? []
-            : [{ field: filter.field, value }];
-        });
-        return selectedFilters.length
+        return selectedDynamicFilters.length
           ? barcodeLabels.getLabelIdsForProductTypes(
               scope.productTypes,
               subgroup,
               q,
               hasClassifications ? classifications : undefined,
               scope.businessId,
-              selectedFilters,
+              selectedDynamicFilters,
             )
           : barcodeLabels.getLabelIdsForProductTypes(
               scope.productTypes,
