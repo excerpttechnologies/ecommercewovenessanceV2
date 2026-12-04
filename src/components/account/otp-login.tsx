@@ -2,13 +2,12 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Mail, MessageCircle, Phone } from "lucide-react";
+import { ArrowRight, Mail } from "lucide-react";
 import { api, ApiError } from "@/hooks/api";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/input";
-import { COUNTRY_CODES } from "@/lib/whatsapp/phone";
-
-const field = "h-12 rounded-lg pl-11";
+import { WhatsAppIcon } from "@/components/layout/whatsapp-float";
+import { COUNTRY_CODES, normaliseWhatsAppNumber } from "@/lib/whatsapp/phone";
 
 const messageFor = (e: unknown) => {
   if (e instanceof ApiError) return e.message;
@@ -16,8 +15,8 @@ const messageFor = (e: unknown) => {
 };
 
 /**
- * WhatsApp OTP login, rendered inside the existing AuthShell/LoginForm card.
- * The email + password form stays the default; this is a compact alternative.
+ * Primary login method: a WhatsApp OTP. The email/password form is reached
+ * through the outlined button at the bottom of this card.
  */
 export function OtpLogin({ next, onBack }: { next: string; onBack?: () => void }) {
   const router = useRouter();
@@ -34,6 +33,8 @@ export function OtpLogin({ next, onBack }: { next: string; onBack?: () => void }
   const [cooldown, setCooldown] = useState(0);
   const [expiresIn, setExpiresIn] = useState(0);
 
+  const national = COUNTRY_CODES.find((c) => c.code === countryCode)?.nationalLength;
+
   // Resend + expiry countdowns. The code itself is never shown in the browser.
   const counting = cooldown > 0 || expiresIn > 0;
   useEffect(() => {
@@ -46,14 +47,20 @@ export function OtpLogin({ next, onBack }: { next: string; onBack?: () => void }
   }, [counting]);
 
   async function send() {
-    setBusy(true);
     setError(null);
     setNotice(null);
+    const number = normaliseWhatsAppNumber(mobile, countryCode);
+    if (!number) {
+      setError("Enter a valid mobile number for the selected country code.");
+      return;
+    }
+    setBusy(true);
     try {
+      // The server normalises and validates the same way; send the national digits.
       const result = (
         await api<{ expiresInSec: number; resendAfterSec: number }>("/api/v1/auth/otp/send", {
           method: "POST",
-          json: { mobile, countryCode },
+          json: { mobile: number.national, countryCode },
         })
       ).data;
       setStep("code");
@@ -83,7 +90,7 @@ export function OtpLogin({ next, onBack }: { next: string; onBack?: () => void }
       await api("/api/v1/auth/otp/verify", {
         method: "POST",
         json: {
-          mobile,
+          mobile: normaliseWhatsAppNumber(mobile, countryCode)?.national ?? mobile,
           countryCode,
           code,
           name: name.trim() ? name.trim() : undefined,
@@ -107,6 +114,7 @@ export function OtpLogin({ next, onBack }: { next: string; onBack?: () => void }
   }
 
   const expiry = `${Math.floor(expiresIn / 60)}:${String(expiresIn % 60).padStart(2, "0")}`;
+  const displayNumber = `+${countryCode} ${normaliseWhatsAppNumber(mobile, countryCode)?.national ?? mobile}`;
 
   return (
     <form
@@ -117,12 +125,7 @@ export function OtpLogin({ next, onBack }: { next: string; onBack?: () => void }
         else void verify();
       }}
     >
-      <div className="flex items-center gap-2 rounded-lg bg-[#f7f4f5] px-3 py-2 text-xs text-olive">
-        <MessageCircle className="h-4 w-4 shrink-0" />
-        <span>Log in with the WhatsApp number linked to your account.</span>
-      </div>
-
-      <Field label="Mobile number" hint={step === "mobile" ? "We'll send a 6-digit code on WhatsApp." : undefined}>
+      <Field label="WhatsApp number" hint={step === "mobile" ? "We'll send a secure 6-digit login code." : undefined}>
         <div className="flex gap-2">
           <Select
             aria-label="Country code"
@@ -138,18 +141,18 @@ export function OtpLogin({ next, onBack }: { next: string; onBack?: () => void }
             ))}
           </Select>
           <div className="relative min-w-0 flex-1">
-            <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-muted" />
+            <WhatsAppIcon className="pointer-events-none absolute left-3.5 top-1/2 h-[19px] w-[19px] -translate-y-1/2 text-[#25D366]" />
             <Input
               required
               type="tel"
               inputMode="numeric"
               autoComplete="tel-national"
-              maxLength={15}
+              maxLength={national ?? 15}
               placeholder="Enter your mobile number"
               value={mobile}
               onChange={(e) => setMobile(e.target.value.replace(/\D/g, ""))}
               disabled={step === "code" || busy}
-              className={field}
+              className="h-12 rounded-lg pl-11"
             />
           </div>
         </div>
@@ -157,9 +160,13 @@ export function OtpLogin({ next, onBack }: { next: string; onBack?: () => void }
 
       {step === "code" && (
         <>
+          <p className="rounded-lg bg-[#f7f4f5] px-3 py-2.5 text-xs leading-relaxed text-olive">
+            Enter the 6-digit code sent on WhatsApp to <span className="font-semibold">{displayNumber}</span>.
+          </p>
+
           <Field
             label="6-digit WhatsApp code"
-            hint={expiresIn > 0 ? `Code expires in ${expiry} · sent to +${countryCode} ${mobile}` : "This code has expired. Request a new one."}
+            hint={expiresIn > 0 ? `Code expires in ${expiry}` : "This code has expired. Request a new one."}
           >
             <Input
               required
@@ -221,17 +228,26 @@ export function OtpLogin({ next, onBack }: { next: string; onBack?: () => void }
       {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-800">{error}</p>}
 
       <Button type="submit" size="lg" className="h-12 w-full rounded-full text-[15px] shadow-[0_12px_26px_-12px_rgba(219,26,114,0.9)]" loading={busy}>
-        {step === "mobile" ? "Send OTP" : "Verify OTP"} {!busy && <ArrowRight className="h-4 w-4" />}
+        {step === "mobile" ? (
+          <>
+            <WhatsAppIcon className="h-[18px] w-[18px]" /> Send OTP on WhatsApp
+          </>
+        ) : (
+          <>
+            Verify OTP {!busy && <ArrowRight className="h-4 w-4" />}
+          </>
+        )}
       </Button>
 
       {onBack ? (
-        <button
-          type="button"
-          onClick={onBack}
-          className="mx-auto flex items-center gap-2 text-xs font-medium text-muted hover:text-maroon"
-        >
-          <Mail className="h-4 w-4" /> Use email and password instead
-        </button>
+        <>
+          <div className="flex items-center gap-4 py-1 text-[10px] uppercase tracking-widest text-muted" aria-hidden>
+            <span className="h-px flex-1 bg-line" /> OR <span className="h-px flex-1 bg-line" />
+          </div>
+          <Button type="button" variant="outline" size="lg" className="h-12 w-full rounded-full text-[15px]" onClick={onBack}>
+            <Mail className="h-4 w-4" /> Continue with Email &amp; Password
+          </Button>
+        </>
       ) : null}
     </form>
   );

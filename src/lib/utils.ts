@@ -57,6 +57,7 @@ export function formatINR(amount: number, opts: { decimals?: number } = {}): str
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
+    minimumFractionDigits: opts.decimals ?? 0,
     maximumFractionDigits: opts.decimals ?? 0,
   }).format(amount);
 }

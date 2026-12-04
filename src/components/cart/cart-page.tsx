@@ -125,10 +125,13 @@ export function CartPage() {
             {cart.couponCode && !t.couponError && <p className="mt-2 text-xs text-olive">Coupon {cart.couponCode} applied.</p>}
             <dl className="mt-5 space-y-2 text-sm">
               <Row k={`Subtotal (${lineCount} ${lineCount === 1 ? "item" : "items"})`} v={formatMoney(t.subTotal, currency)} />
+              <div className="text-right text-[11px] text-muted">
+                <dt className="sr-only">GST included in subtotal</dt>
+                <dd>(Includes GST {formatMoney(t.gstTotal, currency, { decimals: 2 })})</dd>
+              </div>
               {t.productDiscount > 0 && <Row k="You save" v={`− ${formatMoney(t.productDiscount, currency)}`} tone="olive" />}
               {t.couponDiscount > 0 && <Row k={`Coupon ${cart.couponCode}`} v={`− ${formatMoney(t.couponDiscount, currency)}`} tone="olive" />}
               <Row k="Shipping" v={t.shippingCharge === 0 ? "Free" : formatMoney(t.shippingCharge, currency)} />
-              <Row k="Includes GST" v={formatMoney(t.gstTotal, currency)} muted />
               <div className="flex justify-between border-t border-line pt-3 text-base font-medium"><dt>Total</dt><dd>{formatMoney(t.netAmount, currency)}</dd></div>
             </dl>
             {t.freeShippingGap > 0 && <p className="mt-3 text-xs text-muted">Add {formatMoney(t.freeShippingGap, currency)} more for free shipping.</p>}

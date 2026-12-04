@@ -17,6 +17,8 @@ export interface SendWhatsAppTemplateInput {
 
 export interface WhatsAppSendResult {
   messageId: string;
+  /** Meta pacing status from the send response, e.g. "accepted". */
+  status?: string;
 }
 
 /** Sanitised provider/network details for server logs and admin diagnostics. */
@@ -199,11 +201,26 @@ export async function sendWhatsAppTemplate(
       throw lastError;
     }
 
-    const messageId = (body as { messages?: { id?: string }[] })?.messages?.[0]?.id;
+    const message = (body as { messages?: { id?: string; message_status?: string }[] })?.messages?.[0];
+    const messageId = message?.id;
     if (!messageId) {
       throw new WhatsAppError("WHATSAPP_BAD_RESPONSE", "WhatsApp did not return a message id.", 502, true);
     }
-    return { messageId };
+    const status = typeof message?.message_status === "string" ? message.message_status : undefined;
+    // Meta accepts these requests but withholds delivery while it paces a
+    // low-quality number. For a 5-minute login code that is a delivery failure,
+    // not a success, so the caller must not report "OTP sent".
+    if (status === "held_for_quality_assessment") {
+      throw new WhatsAppError(
+        "WHATSAPP_HELD_FOR_QUALITY",
+        "WhatsApp is holding messages while it reviews this number's messaging quality.",
+        503,
+        false,
+        undefined,
+        { httpStatus: response.status, providerType: status },
+      );
+    }
+    return { messageId, status };
   }
 
   throw lastError ?? new WhatsAppError("WHATSAPP_UNAVAILABLE", "WhatsApp could not be reached.", 502, true);

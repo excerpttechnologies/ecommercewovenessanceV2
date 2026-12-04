@@ -96,6 +96,13 @@ function friendlyDeliveryError(error: unknown): OtpError {
         503,
       );
     }
+    if (error.code === "WHATSAPP_HELD_FOR_QUALITY") {
+      return new OtpError(
+        "WHATSAPP_DELIVERY_HELD",
+        "WhatsApp is temporarily limiting delivery of login codes. Please try again later, or log in with your email and password.",
+        503,
+      );
+    }
     if (error.code === "WHATSAPP_BAD_NUMBER" || error.code === "WHATSAPP_REJECTED") {
       return new OtpError(
         "WHATSAPP_DELIVERY_FAILED",

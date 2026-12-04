@@ -11,6 +11,7 @@ import { orderTone } from "@/components/account/order-status";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Input, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { OrderSubtotal } from "@/components/account/order-subtotal";
 
 type OrderDetail = Order & { customer: Customer | null; staffLinks?: Record<string, string> };
 type OrderFilter = { label: string; status?: string; paymentStatus?: string; countKey?: string };
@@ -189,9 +190,9 @@ function OrderManageModal({ orderNo, onClose }: { orderNo: string; onClose: () =
                       </tr>)}
                     </tbody>
                     <tfoot className="text-sm">
-                      <tr><td colSpan={3} className="pt-3 text-right text-muted">Subtotal</td><td className="pt-3 text-right">{formatINR(order.subTotal)}</td></tr>
+                      <OrderSubtotal layout="table" subtotal={order.subTotal} gstTotal={order.gstTotal} />
                       {order.discountTotal > 0 && <tr><td colSpan={3} className="text-right text-muted">Discount</td><td className="text-right">− {formatINR(order.discountTotal)}</td></tr>}
-                      <tr><td colSpan={3} className="text-right text-muted">GST included</td><td className="text-right">{formatINR(order.gstTotal)}</td></tr>
+                      <tr><td colSpan={3} className="text-right text-muted">Shipping</td><td className="text-right">{formatINR(order.shippingCharge)}</td></tr>
                       <tr className="border-t border-line font-medium"><td colSpan={3} className="pt-2 text-right">Total</td><td className="pt-2 text-right text-maroon">{formatINR(order.netAmount)}</td></tr>
                     </tfoot>
                   </table>

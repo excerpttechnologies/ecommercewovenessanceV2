@@ -11,8 +11,9 @@ const PERKS = [
 
 /** Two-panel frame shared by the customer log-in and registration pages. */
 export function AuthShell({ title, subtitle, intro, switchTo, children }: {
-  title: string;
-  subtitle: string;
+  /** Omit when the page's own form renders its heading (e.g. the login method switch). */
+  title?: string;
+  subtitle?: string;
   /** Left-panel line under "Welcome to Woven Essence". */
   intro?: string;
   switchTo: { prompt: string; label: string; href: string };
@@ -49,9 +50,13 @@ export function AuthShell({ title, subtitle, intro, switchTo, children }: {
             {/* Phones: a slim photo strip keeps the brand feel without pushing the form down */}
             <div aria-hidden className="-mx-5 -mt-8 mb-6 h-32 bg-[url('/auth-portrait.webp')] bg-cover bg-[position:70%_22%] sm:-mx-10 sm:-mt-10 lg:hidden" />
             <div className="mx-auto max-w-md">
-              <h1 className="font-display text-[34px] font-medium leading-tight sm:text-[40px]"><AccentTitle title={title} /></h1>
-              <p className="mt-2 text-sm text-muted">{subtitle}</p>
-              <span aria-hidden className="mt-4 block h-0.5 w-12 rounded-full bg-maroon" />
+              {title && (
+                <>
+                  <h1 className="font-display text-[34px] font-medium leading-tight sm:text-[40px]"><AccentTitle title={title} /></h1>
+                  {subtitle && <p className="mt-2 text-sm text-muted">{subtitle}</p>}
+                  <span aria-hidden className="mt-4 block h-0.5 w-12 rounded-full bg-maroon" />
+                </>
+              )}
               {children}
               <div className="mt-6 flex items-center gap-4 text-xs text-muted" aria-hidden>
                 <span className="h-px flex-1 bg-line" /> OR <span className="h-px flex-1 bg-line" />

@@ -84,6 +84,7 @@ import { formatINR } from "@/lib/utils";
 import { SHIPPING_STATUS_LABELS } from "@/lib/order-shipping";
 import { PageHeader } from "@/components/admin/table";
 import { OrderTimeline, orderTone } from "@/components/account/order-status";
+import { OrderSubtotal } from "@/components/account/order-subtotal";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 
 type Detail = Order & {
@@ -252,10 +253,9 @@ export default function OrderDetail() {
               {o.items.map((it) => <tr key={it.sku}><td className="py-2">{it.name}<span className="block font-mono text-xs text-muted">Item Code: {it.sku}</span></td><td>{it.qty}</td><td>{formatINR(it.rate)}</td><td className="text-right">{formatINR(it.amount)}</td></tr>)}
             </tbody>
             <tfoot className="text-sm">
-              <tr><td colSpan={3} className="pt-3 text-right text-muted">Subtotal</td><td className="pt-3 text-right">{formatINR(o.subTotal)}</td></tr>
+              <OrderSubtotal layout="table" subtotal={o.subTotal} gstTotal={o.gstTotal} />
               {o.discountTotal > 0 && <tr><td colSpan={3} className="text-right text-muted">Discount</td><td className="text-right">− {formatINR(o.discountTotal)}</td></tr>}
               <tr><td colSpan={3} className="text-right text-muted">Shipping</td><td className="text-right">{formatINR(o.shippingCharge)}</td></tr>
-              <tr><td colSpan={3} className="text-right text-muted">GST (included)</td><td className="text-right">{formatINR(o.gstTotal)}</td></tr>
               <tr className="font-medium"><td colSpan={3} className="text-right">Total</td><td className="text-right">{formatINR(o.netAmount)}</td></tr>
             </tfoot>
           </table>
