@@ -1,5 +1,6 @@
 "use client";
 
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -85,11 +86,45 @@ export function MegaMenu({
   const label = titleCase(item.label);
   const promo = promoFor(item);
 
+  /**
+   * Position: the panel is anchored to the left edge of the hovered category
+   * (its parent <li> is `relative`), directly below it. If it would run past
+   * the right/left edge of the viewport, it is shifted back just enough to fit.
+   */
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [shift, setShift] = useState(0);
+
+  const place = useCallback(() => {
+    const el = panelRef.current;
+    const anchor = el?.offsetParent as HTMLElement | null;
+
+    if (!el || !anchor) return;
+
+    const edge = 12;
+    const anchorLeft = anchor.getBoundingClientRect().left;
+    const width = el.offsetWidth;
+    const maxLeft = window.innerWidth - width - edge;
+    const wanted = Math.max(edge, Math.min(anchorLeft, maxLeft));
+
+    setShift(Math.round(wanted - anchorLeft));
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+
+    place();
+    window.addEventListener("resize", place);
+
+    return () => window.removeEventListener("resize", place);
+  }, [open, place]);
+
   const linkClass =
-    "group/link flex items-center justify-between gap-1.5 rounded-lg px-1.5 py-1.5 text-[13px] text-ink/85 transition-colors hover:bg-maroon/[0.06] hover:text-maroon";
+    "group/link flex items-center justify-between gap-1.5 rounded-lg px-1.5 py-1.5 text-[13px] uppercase tracking-wide text-ink/85 transition-colors hover:bg-maroon/[0.06] hover:text-maroon";
 
   return (
     <div
+      ref={panelRef}
+      style={{ left: shift }}
       role="region"
       aria-label={`${label} menu`}
       aria-hidden={!open}
@@ -99,13 +134,13 @@ export function MegaMenu({
         }
       }}
       className={cn(
-        "absolute inset-x-0 top-full px-4 pt-2 transition-all duration-200 sm:px-6",
+        "absolute top-full z-30 pt-2 transition-all duration-200",
         open
           ? "visible translate-y-0 opacity-100"
           : "invisible -translate-y-1 opacity-0"
       )}
     >
-      <div className="mx-auto flex w-fit max-w-site gap-3 overflow-hidden rounded-2xl border border-maroon/10 bg-white p-3 shadow-[0_30px_60px_-30px_rgba(122,18,56,0.45)]">
+      <div className="flex w-max max-w-[min(92vw,56rem)] gap-3 overflow-hidden rounded-2xl border border-maroon/10 bg-white p-3 shadow-[0_30px_60px_-30px_rgba(122,18,56,0.45)]">
         <div className="flex min-w-0 divide-x divide-maroon/10">
           {/* Classification groups */}
           {groups.map((g) => {
@@ -116,7 +151,7 @@ export function MegaMenu({
                 key={g.id}
                 className="w-52 min-w-0 shrink px-2.5 py-1.5 xl:px-3"
               >
-                <p className="mb-2 flex items-center gap-2.5 whitespace-nowrap text-sm font-semibold text-olive">
+                <p className="mb-2 flex items-center gap-2.5 whitespace-nowrap text-sm font-semibold uppercase tracking-wide text-olive">
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-maroon/10 text-maroon">
                     <Icon className="h-[18px] w-[18px]" />
                   </span>

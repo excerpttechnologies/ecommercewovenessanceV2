@@ -244,7 +244,7 @@ function BarcodeProductImage({
       fill
       unoptimized
       sizes={sizes}
-      className={cn("object-cover", zoomOnHover && "transition-transform duration-500 group-hover:scale-105")}
+      className="object-cover"
       onError={() => setFailedSources((failed) => [...failed, currentSource])}
     />
   );
@@ -400,6 +400,18 @@ export function BarcodeProductGrid({
 
               {/* Discount and launch badges */}
               <div className="pointer-events-none absolute left-2 top-2 flex flex-col items-start gap-1 sm:left-3 sm:top-3">
+                {/* Silk Certified badge: shown when the barcodeLabel's `sm` field has a value */}
+                {!detailView && item.silkCertified && (
+                  <Image
+                    src="/badges/silk-certified.webp"
+                    alt="Silk Certified"
+                    width={600}
+                    height={121}
+                    sizes="(min-width: 640px) 128px, 96px"
+                    className="h-auto w-24 drop-shadow-md sm:w-32"
+                  />
+                )}
+
                 {discount > 0 && (
                   <span className="rounded-full bg-maroon px-2 py-0.5 text-[10px] font-semibold text-white shadow-sm sm:px-3 sm:py-0.5 sm:text-[11px]">
                     {discount}% OFF

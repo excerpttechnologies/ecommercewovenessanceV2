@@ -54,6 +54,7 @@
 //               <li className="flex justify-between"><Link href="/admin/orders?status=Placed" className="hover:text-maroon">Orders to confirm</Link><Badge tone="amber">{data.statusCounts.Placed ?? 0}</Badge></li>
 //               <li className="flex justify-between"><Link href="/admin/orders?status=Confirmed" className="hover:text-maroon">To pack</Link><Badge tone="olive">{data.statusCounts.Confirmed ?? 0}</Badge></li>
 //               <li className="flex justify-between"><Link href="/admin/orders?status=Packed" className="hover:text-maroon">To ship</Link><Badge tone="blue">{data.statusCounts.Packed ?? 0}</Badge></li>
+//               <li className="flex justify-between"><Link href="/admin/reviews" className="hover:text-maroon">Website reviews pending</Link><Badge tone="gold">{data.pendingReviews}</Badge></li>
 //               <li className="flex justify-between"><Link href="/admin/enquiries" className="hover:text-maroon">Website new enquiries</Link><Badge tone="gold">{data.newEnquiries}</Badge></li>
 //               <li className="flex justify-between"><Link href="/admin/inventory" className="hover:text-maroon">ERP low stock</Link><Badge tone="red">{data.stock?.lowStock ?? "—"}</Badge></li>
 //             </ul>
@@ -354,6 +355,19 @@ export default function Dashboard() {
 
                 <Badge tone="blue">
                   {data.statusCounts.Packed ?? 0}
+                </Badge>
+              </li>
+
+              <li className="flex justify-between">
+                <Link
+                  href="/admin/reviews"
+                  className="hover:text-maroon"
+                >
+                  Website reviews pending
+                </Link>
+
+                <Badge tone="gold">
+                  {data.pendingReviews}
                 </Badge>
               </li>
 

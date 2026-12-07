@@ -22,10 +22,17 @@ export const ADMIN_NAV: NavItem[] = [
   // Catalogue
   { href: "/admin/products", label: "Products", perm: "products:read", group: "Catalogue" },
   { href: "/admin/inventory", label: "Inventory & sync", perm: "inventory:read", group: "Catalogue" },
+  { href: "/admin/collections", label: "Collections", perm: "collections:write", group: "Catalogue" },
+  { href: "/admin/menu", label: "Menu builder", perm: "menu:write", group: "Catalogue" },
+  { href: "/admin/reviews", label: "Reviews", perm: "reviews:moderate", group: "Catalogue" },
 
   // Content
+  { href: "/admin/homepage", label: "Homepage", perm: "content:write", group: "Content" },
   { href: "/admin/banners", label: "Banners", perm: "marketing:write", group: "Content" },
   { href: "/admin/instagram", label: "Instagram", perm: "products:write", group: "Content" },
+
+  // Marketing
+  { href: "/admin/coupons", label: "Coupons and Offers", perm: "marketing:write", group: "Marketing" },
 
   // Settings
   { href: "/admin/staff", label: "Staff", perm: "users:write", group: "Settings" },

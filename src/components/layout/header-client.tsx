@@ -918,7 +918,7 @@ export function HeaderClient({
               return (
                 <li
                   key={item.id}
-                  className="shrink-0"
+                  className="relative shrink-0"
                   onMouseEnter={() =>
                     !isTouch() &&
                     setActive(hasChildren ? item.id : null)
@@ -951,22 +951,18 @@ export function HeaderClient({
                       close();
                     }}
                   />
+
+                  {hasChildren && (
+                    <MegaMenu
+                      item={item}
+                      open={active === item.id}
+                      onNavigate={close}
+                    />
+                  )}
                 </li>
               );
             })}
           </ul>
-
-          {navItems.map(
-            (item) =>
-              item.children.length > 0 && (
-                <MegaMenu
-                  key={item.id}
-                  item={item}
-                  open={active === item.id}
-                  onNavigate={close}
-                />
-              ),
-          )}
         </nav>
       </header>
 
@@ -1263,7 +1259,7 @@ function MobileItem({
       : cn(
           depth === 1
             ? "text-xs font-semibold uppercase tracking-wider"
-            : "text-sm",
+            : "text-sm uppercase tracking-wide",
           selected
             ? "text-maroon"
             : depth === 1

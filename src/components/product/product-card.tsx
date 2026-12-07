@@ -20,8 +20,8 @@ export function ProductCard({ p, priority }: { p: Card; priority?: boolean }) {
   return (
     <article className="group relative flex h-full flex-col overflow-hidden rounded-xl border border-line bg-white transition-shadow hover:shadow-lift">
       <Link href={productHref} className="block">
-        <div className="relative aspect-[4/5] overflow-hidden bg-line">
-          {showErpImages && img1 ? <Image src={img1} alt={p.name} fill priority={priority} unoptimized={isRemoteImageSource(img1)} sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw" className={`object-cover transition-all duration-700 ${img2 ? "group-hover:opacity-0" : "group-hover:scale-105"}`} /> : <ComingSoonImage className="absolute inset-0" />}
+        <div className="we-shine relative aspect-[4/5] overflow-hidden bg-line">
+          {showErpImages && img1 ? <Image src={img1} alt={p.name} fill priority={priority} unoptimized={isRemoteImageSource(img1)} sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw" className={`object-cover transition-opacity duration-700 ${img2 ? "group-hover:opacity-0" : ""}`} /> : <ComingSoonImage className="absolute inset-0" />}
           {showErpImages && img2 && <Image src={img2} alt="" fill unoptimized={isRemoteImageSource(img2)} sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw" className="object-cover opacity-0 transition-opacity duration-700 group-hover:opacity-100" />}
           <div className="absolute left-2 top-2 flex flex-col gap-1">
             {p.isNewArrival && <span className="rounded-full bg-maroon px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">New</span>}
@@ -38,7 +38,7 @@ export function ProductCard({ p, priority }: { p: Card; priority?: boolean }) {
         <div className="min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Code {p.sku}</p>
           <Link href={productHref} className="line-clamp-2 text-sm font-medium leading-snug text-olive hover:text-maroon">{p.web?.cardTitle || p.name}</Link>
-          <p className="mt-0.5 line-clamp-1 text-xs text-muted">{p.web?.cardDescription || [p.fabric, p.color].filter(Boolean).join(" · ")}</p>
+          <p className="mt-0.5 line-clamp-1 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] text-muted">{p.web?.cardDescription || [p.fabric, p.color].filter(Boolean).join(" · ")}</p>
           <Price amount={p.pricing.sellingPrice} mrp={p.pricing.mrp} size="sm" className="mt-1.5" />
         </div>
         <ProductCardQuantitySelector

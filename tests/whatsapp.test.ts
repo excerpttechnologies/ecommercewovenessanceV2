@@ -2,14 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { maskWhatsAppNumber, normaliseWhatsAppNumber } from "@/lib/whatsapp/phone";
 import { getWhatsAppConfig } from "@/lib/whatsapp/config";
 import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
-import {
-  buildOrderTemplateParams,
-  orderPlacedCustomerParams,
-  orderPlacedOwnerParams,
-  orderPlacedTemplateComponents,
-  orderTemplateValues,
-  otpTemplateComponents,
-} from "@/lib/whatsapp/templates";
+import { buildOrderTemplateParams, orderTemplateValues, otpTemplateComponents } from "@/lib/whatsapp/templates";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -66,47 +59,6 @@ describe("WhatsApp templates", () => {
     expect(otpTemplateComponents("123456")).toEqual([
       { type: "body", parameters: [{ type: "text", text: "123456" }] },
     ]);
-  });
-
-  it("preserves the placement template parameter order and removes line breaks", () => {
-    const placementOrder = {
-      orderNo: "WE-2001",
-      netAmount: 2499,
-      paymentMode: "COD",
-      shippingAddress: {
-        name: "Asha\tRao",
-        phone: "9876543210",
-        line1: "12 Silk Road\nNear Market",
-        city: "Bengaluru",
-        state: "Karnataka",
-        pincode: "560001",
-        country: "India",
-      },
-      items: [{ name: "Silk Saree", qty: 2 }],
-    };
-
-    expect(orderPlacedCustomerParams(placementOrder)).toEqual([
-      "Asha, Rao",
-      "WE-2001",
-      "2,499.00",
-      "12 Silk Road, Near Market, Bengaluru, Karnataka, 560001, India",
-    ]);
-    expect(orderPlacedOwnerParams(placementOrder)).toEqual([
-      "WE-2001",
-      "Asha, Rao",
-      "9876543210",
-      "Silk Saree x2",
-      "2,499.00",
-      "Cash on Delivery",
-      "12 Silk Road, Near Market, Bengaluru, Karnataka, 560001, India",
-    ]);
-    expect(orderPlacedTemplateComponents(["first", "second"])[0]).toMatchObject({
-      type: "body",
-      parameters: [
-        { type: "text", text: "first" },
-        { type: "text", text: "second" },
-      ],
-    });
   });
 
   it("builds the approved two-parameter template with its copy-code button", () => {

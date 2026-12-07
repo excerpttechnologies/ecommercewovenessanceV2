@@ -15,23 +15,6 @@ export interface OrderMessageSource {
   shippingAddress?: { name?: string; phone?: string };
 }
 
-export interface OrderPlacedMessageSource {
-  orderNo: string;
-  netAmount?: number;
-  paymentMode?: string;
-  shippingAddress?: {
-    name?: string;
-    phone?: string;
-    line1?: string;
-    line2?: string;
-    city?: string;
-    state?: string;
-    pincode?: string;
-    country?: string;
-  };
-  items?: Array<{ name?: string; qty?: number }>;
-}
-
 const amount = (value: unknown) =>
   new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
     Number.isFinite(Number(value)) ? Number(value) : 0,
@@ -64,50 +47,6 @@ const safeParam = (value: unknown) => {
   const text = String(value ?? "").replace(/\s+/g, " ").trim();
   return text ? text.slice(0, 900) : "—";
 };
-
-const cleanOrderPlacedParam = (value: unknown) =>
-  String(value ?? "-")
-    .replace(/[\n\t]+/g, ", ")
-    .replace(/ {4,}/g, " ")
-    .trim()
-    .slice(0, 900) || "-";
-
-const orderPlacedAddress = (address?: OrderPlacedMessageSource["shippingAddress"]) =>
-  [address?.line1, address?.line2, address?.city, address?.state, address?.pincode, address?.country]
-    .filter(Boolean)
-    .join(", ");
-
-export function orderPlacedCustomerParams(order: OrderPlacedMessageSource): string[] {
-  return [
-    order.shippingAddress?.name,
-    order.orderNo,
-    amount(order.netAmount),
-    orderPlacedAddress(order.shippingAddress),
-  ].map(cleanOrderPlacedParam);
-}
-
-export function orderPlacedOwnerParams(order: OrderPlacedMessageSource): string[] {
-  const payment = paymentMethod(order.paymentMode);
-  const items = (order.items ?? []).map((item) => `${item.name ?? "-"} x${item.qty ?? 0}`).join(", ");
-  return [
-    order.orderNo,
-    order.shippingAddress?.name,
-    order.shippingAddress?.phone,
-    items,
-    amount(order.netAmount),
-    payment,
-    orderPlacedAddress(order.shippingAddress),
-  ].map(cleanOrderPlacedParam);
-}
-
-export function orderPlacedTemplateComponents(parameters: string[]): WhatsAppTemplateComponent[] {
-  return [
-    {
-      type: "body",
-      parameters: parameters.map((text) => ({ type: "text", text: cleanOrderPlacedParam(text) })),
-    },
-  ];
-}
 
 /** Order values available to an approved utility template. */
 export function orderTemplateValues(order: OrderMessageSource): Record<OrderTemplateParamKey, string> {
@@ -227,56 +166,6 @@ export async function sendOrderPaymentTemplate(
       name: config.orderTemplate,
       language: config.orderTemplateLang,
       components: orderTemplateComponents(order, config.orderTemplateParams),
-    },
-    config,
-  );
-}
-
-/** Approved customer order-placement utility template. */
-export async function sendOrderPlacedCustomerTemplate(
-  to: string,
-  order: OrderPlacedMessageSource,
-  config: WhatsAppConfig = getWhatsAppConfig(),
-): Promise<{ messageId: string }> {
-  if (!config.customerOrderTemplate) {
-    throw new WhatsAppError(
-      "WHATSAPP_ORDER_NOT_CONFIGURED",
-      "Customer order notifications are not configured. Add WA_TEMPLATE_CUSTOMER on the server.",
-      503,
-      false,
-    );
-  }
-  return sendWhatsAppTemplate(
-    {
-      to,
-      name: config.customerOrderTemplate,
-      language: config.orderPlacedTemplateLang,
-      components: orderPlacedTemplateComponents(orderPlacedCustomerParams(order)),
-    },
-    config,
-  );
-}
-
-/** Approved owner order-placement utility template. */
-export async function sendOrderPlacedOwnerTemplate(
-  to: string,
-  order: OrderPlacedMessageSource,
-  config: WhatsAppConfig = getWhatsAppConfig(),
-): Promise<{ messageId: string }> {
-  if (!config.ownerOrderTemplate) {
-    throw new WhatsAppError(
-      "WHATSAPP_ORDER_NOT_CONFIGURED",
-      "Owner order alerts are not configured. Add WA_TEMPLATE_OWNER on the server.",
-      503,
-      false,
-    );
-  }
-  return sendWhatsAppTemplate(
-    {
-      to,
-      name: config.ownerOrderTemplate,
-      language: config.orderPlacedTemplateLang,
-      components: orderPlacedTemplateComponents(orderPlacedOwnerParams(order)),
     },
     config,
   );

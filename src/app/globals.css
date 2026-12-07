@@ -209,6 +209,38 @@ h4 {
   }
 }
 
+@keyframes we-shine {
+  from {
+    transform: translateX(-120%);
+  }
+
+  to {
+    transform: translateX(120%);
+  }
+}
+
+/* Subtle silk-sheen sweep on hover, used on product card and gallery images. */
+.we-shine {
+  position: relative;
+  isolation: isolate;
+}
+
+.we-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background: linear-gradient(
+    115deg,
+    transparent 40%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 60%
+  );
+  transform: translateX(-120%);
+}
+
 /* =========================================================
    REDUCED MOTION SUPPORT
 ========================================================= */
@@ -234,6 +266,10 @@ h4 {
   /* Undo toast. */
   .we-toast-in {
     animation: we-toast-in 0.25s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .we-shine:hover::after {
+    animation: we-shine 0.9s ease;
   }
 
   /* Order-placed dialog */
@@ -322,6 +358,34 @@ h4 {
 
 .we-scroller::-webkit-scrollbar {
   display: none;
+}
+
+/* Slim, soft pink scrollbar for the top store-information strip (still scrollable, just prettier). */
+
+.we-slim-scroll::-webkit-scrollbar {
+  height: 3px;
+}
+
+.we-slim-scroll::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 0 18px;
+}
+
+.we-slim-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: linear-gradient(90deg, #db1a72, #ec6fa3);
+}
+
+.we-slim-scroll::-webkit-scrollbar-thumb:hover {
+  background: #db1a72;
+}
+
+/* Firefox has no ::-webkit-scrollbar, so use its standard thin scrollbar there. */
+@supports not selector(::-webkit-scrollbar) {
+  .we-slim-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(219, 26, 114, 0.55) transparent;
+  }
 }
 
 /* =========================================================

@@ -44,10 +44,6 @@ export interface WhatsAppConfig {
   orderTemplate: string;
   orderTemplateLang: string;
   orderTemplateParams: OrderTemplateParamKey[];
-  customerOrderTemplate: string;
-  ownerOrderTemplate: string;
-  ownerPhone: string;
-  orderPlacedTemplateLang: string;
 }
 
 const text = (value: string | undefined) => (value ?? "").trim();
@@ -135,10 +131,6 @@ export function getWhatsAppConfig(): WhatsAppConfig {
     orderTemplate: text(process.env.WHATSAPP_ORDER_TEMPLATE),
     orderTemplateLang: firstText(process.env.WHATSAPP_ORDER_TEMPLATE_LANG, sharedLanguage) || "en",
     orderTemplateParams: parseOrderParams(process.env.WHATSAPP_ORDER_TEMPLATE_PARAMS),
-    customerOrderTemplate: text(process.env.WA_TEMPLATE_CUSTOMER),
-    ownerOrderTemplate: text(process.env.WA_TEMPLATE_OWNER),
-    ownerPhone: text(process.env.WA_OWNER_PHONE),
-    orderPlacedTemplateLang: firstText(process.env.WA_TEMPLATE_LANG, sharedLanguage) || "en",
   };
 }
 

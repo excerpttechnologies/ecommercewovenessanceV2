@@ -141,7 +141,7 @@ export function ImageGallery({
 
       <div className="order-1 min-w-0 md:order-2">
         <div
-          className={cn("group relative overflow-hidden rounded-2xl bg-ivory", mainAspectClassName)}
+          className={cn("group we-shine relative overflow-hidden rounded-2xl bg-ivory", mainAspectClassName)}
           onMouseMove={(event) => {
             if (selectedFailed) return;
             const rect = event.currentTarget.getBoundingClientRect();
