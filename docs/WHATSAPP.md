@@ -129,6 +129,10 @@ Names only — never commit values.
 | `WHATSAPP_ORDER_TEMPLATE` | yes (orders) | Approved utility template name. |
 | `WHATSAPP_ORDER_TEMPLATE_LANG` | no | Template language; defaults to `WHATSAPP_TEMPLATE_LANGUAGE` or `en`. |
 | `WHATSAPP_ORDER_TEMPLATE_PARAMS` | no | Comma-separated body parameter order. |
+| `WA_TEMPLATE_CUSTOMER` | yes (placement confirmation) | Approved template for a newly placed order. Parameters: customer name, order number, amount, address. |
+| `WA_TEMPLATE_OWNER` | yes (placement alert) | Approved template for the owner alert. Parameters: order number, customer, phone, items, amount, payment method, address. |
+| `WA_OWNER_PHONE` | yes (owner alert) | Owner WhatsApp number, with or without country code. |
+| `WA_TEMPLATE_LANG` | no | Language for the placement templates; defaults to `WHATSAPP_TEMPLATE_LANGUAGE` or `en`. |
 | `OTP_HASH_SECRET` | no | HMAC key for OTP hashes; falls back to `JWT_SECRET`. |
 
 `WHATSAPP_MAX_ATTEMPTS` is a legacy name from the previous integration and is not read by
@@ -184,7 +188,16 @@ never blocks or fails order processing or the webhook response.
 The message is sent only for prepaid orders whose server-side status is `Paid`; COD orders do
 not receive a payment-success message.
 
-## 6. Admin
+## 6. Order-placement notifications
+
+After an order has been saved and its stock reservation/deduction succeeds, the app schedules
+the customer confirmation and owner alert independently. Both use approved utility templates;
+each template's body placeholders must follow the parameter order in the environment table.
+Delivery runs after the checkout response and failures are logged without changing the order
+result. Prepaid orders receive this placement notice while still pending payment, followed by
+the separate payment-success notice only after Razorpay verification.
+
+## 7. Admin
 
 - **Order detail** shows the notification status, masked number, template, attempts, Meta
   message ID, sent time and failure reason. Paid orders without a successful message can be
@@ -194,7 +207,7 @@ not receive a payment-success message.
 - Retry uses `POST /api/v1/admin/orders/:orderNo/ship` with `{ "action": "whatsapp" }`
   (`orders:write` permission).
 
-## 7. Error handling
+## 8. Error handling
 
 | Situation | Result |
 | --- | --- |
@@ -248,13 +261,14 @@ Common causes in this deployment:
   effective timeout became its 1-second minimum; the config loader now uses documented
   defaults (10 s) and supports `WHATSAPP_REQUEST_TIMEOUT_MS`.
 
-## 8. Testing
+## 9. Testing
 
 Automated tests cover phone normalisation, config defaults/legacy aliases, the exact Meta
-template payload (language, two body parameters and the copy-code button), template parameter
-order, payment-status gating and notification idempotency without contacting Meta. The OTP
-send/verify persistence paths need a running MongoDB and are covered by the manual checklist
-below. Live end-to-end delivery requires real Meta credentials and approved templates.
+template payload (language, two body parameters and the copy-code button), order-placement
+parameter order and independent customer/owner delivery failures, payment-status gating and
+notification idempotency without contacting Meta. The OTP send/verify persistence paths need a
+running MongoDB and are covered by the manual checklist below. Live end-to-end delivery requires
+real Meta credentials and approved templates.
 
 Manual checklist:
 

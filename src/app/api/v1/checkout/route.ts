@@ -12,6 +12,7 @@ import { getCustomers, getOrders, getSite } from "@/repositories";
 import { getWebConnection } from "@/lib/db";
 import { OrderModel } from "@/models/erp/order.model";
 import { resolveOrderItemImage } from "@/lib/order-image-resolver";
+import { queueOrderPlacedMessages } from "@/lib/whatsapp/order-placed";
 
 export const dynamic = "force-dynamic";
 
@@ -221,6 +222,7 @@ export const POST = handler(async (req: NextRequest) => {
       return fail("OUT_OF_STOCK", "One or more items in your bag just sold out. No payment was taken.", 409);
     }
     await setOrderCartToken(order.orderNo, token);
+    await queueOrderPlacedMessages(order.orderNo);
     return ok({ step: "payment", orderNo: order.orderNo, gateway }, undefined, { status: 201 });
   }
 
@@ -232,6 +234,7 @@ export const POST = handler(async (req: NextRequest) => {
   }
   await recordCouponUse(cart.couponCode);
   await clearCart(token);
+  await queueOrderPlacedMessages(order.orderNo);
 
   return ok({ step: "done", orderNo: order.orderNo, netAmount: order.netAmount }, undefined, { status: 201 });
 });
