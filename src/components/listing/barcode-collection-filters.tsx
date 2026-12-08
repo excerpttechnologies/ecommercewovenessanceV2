@@ -75,12 +75,12 @@ type Choice = {
 
 function facetChoices(facets: BarcodeFacets): Choice[] {
   const choices: Choice[] = [];
-  const categories = [...(facets.group ?? [])]
+  const categories = [...(facets.subgroup ?? [])]
     .sort((a, b) => b.count - a.count)
     .map((option) => ({ ...option, label: formatCategoryDisplayName(option.label) }));
   if (categories.length) {
     choices.push({
-      key: "group",
+      key: "subgroup",
       label: "Category",
       options: categories,
       selectionMode: "single",

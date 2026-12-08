@@ -383,6 +383,7 @@ export interface Product {
   isActive: boolean;
   createdAt?: string;
   updatedAt?: string;
+  views?: number;
   source: DataSource;
   isBarcodeLabel?: boolean;
   /** Website-owned overrides merged from productWebMeta (SEO, featured flag, extra images). */
@@ -416,6 +417,7 @@ export type ProductCard = Pick<
   | "isNewArrival"
   | "uom"
   | "uomType"
+  | "views"
 > & Pick<Product, "source"> & {
   web?: Pick<NonNullable<Product["web"]>, "cardTitle" | "cardDescription" | "priceOverride">;
 };
@@ -756,6 +758,7 @@ export interface BarcodeProduct {
   barcodeLabelCount?: number;
   /** True when the barcodeLabel's `sm` field has a value -> product card shows the Silk Certified badge. */
   silkCertified?: boolean;
+  views?: number;
   slug: string;
   createdAt?: string;
   updatedAt?: string;
@@ -772,9 +775,9 @@ export interface BarcodeListParams {
   businessIds?: string[];
   /** Internal storefront filter that excludes website-disabled barcode labels. */
   excludedBarcodes?: string[];
-  /** Internal storefront filter that excludes unavailable ERP labels. */
+  /** Require IN_STOCK status and a parsed quantity greater than zero. */
   availableOnly?: boolean;
-  /** Public category listings retain IN_STOCK labels with zero quantity as unavailable products. */
+  /** Status-only stock filter; does not exclude zero-quantity labels. */
   inStockStatusOnly?: boolean;
   /** Hide labels whose quantity (fabric length in metres) is not above this value. */
   minFabricLength?: number;

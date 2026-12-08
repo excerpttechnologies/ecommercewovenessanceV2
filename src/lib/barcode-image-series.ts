@@ -1098,6 +1098,8 @@ import { erpEcommerceKey, loadErpEcommerceCatalogs } from "@/lib/admin/erp-ecomm
 import { isAllowedImageUrl, mapLimit, normalizeImageRef, probeImage } from "@/lib/erp-images";
 import { ERP_BEST_BUY_PRODUCT_TYPE, ERP_NEW_ARRIVAL_PRODUCT_TYPE, toImages } from "@/lib/erp-mapping";
 import { ProductWebMetaModel } from "@/models/web/content.models";
+import { getProductViewCounts } from "@/lib/product-views";
+import { MIN_FABRIC_LENGTH } from "@/lib/barcode-quantity";
 import { buildGalleryImages } from "@/lib/product-gallery";
 import { ADD_ON_CATEGORIES, ADD_ON_CATEGORY_SLUGS, getAddOnGroupIds, type AddOnCategorySlug } from "@/lib/add-on-categories";
 import { cached } from "@/lib/cache";
@@ -1127,9 +1129,8 @@ export type BarcodeImageFilters = EcommerceClassificationFilters & {
 export type StorefrontCategoryGroup = EcommerceCategoryGroup | AddOnCategorySlug;
 
 /** Fabrics and Plain Fabrics only list pieces longer than this (metres, ERP label quantity). */
-const FABRIC_MIN_LENGTH = 4.5;
 const minFabricLengthFor = (group: StorefrontCategoryGroup) =>
-  group === "fabrics" || group === "plain-fabrics" ? FABRIC_MIN_LENGTH : undefined;
+  group === "fabrics" || group === "plain-fabrics" ? MIN_FABRIC_LENGTH : undefined;
 
 const ADD_ON_TITLE_MAP: Record<AddOnCategorySlug, string> = Object.fromEntries(
   ADD_ON_CATEGORY_SLUGS.map((slug) => [slug, ADD_ON_CATEGORIES[slug].name]),
@@ -1621,7 +1622,13 @@ export function getBarcodeImageCatalog(group: StorefrontCategoryGroup, page: num
       externalMs: Math.round(ctx.externalMs),
     });
     return value;
-  });
+  }).then(async (result) => ({ ...result, items: await withProductViews(result.items) }));
+}
+
+async function withProductViews<T extends BarcodeProduct>(items: T[]): Promise<T[]> {
+  if (!items.length) return items;
+  const counts = await getProductViewCounts(items.map((item) => item.barcode));
+  return items.map((item) => ({ ...item, views: counts.get(item.barcode) ?? 100 }));
 }
 
 async function loadBarcodeImageCatalog(group: StorefrontCategoryGroup, page: number, filters: BarcodeImageFilters = {}, limit = 48) {
@@ -1685,8 +1692,9 @@ async function loadBarcodeImageCatalog(group: StorefrontCategoryGroup, page: num
       labelIds,
       excludedBarcodes,
       barcodes: [normalizedQ],
-      availableOnly: false,
+      availableOnly: true,
       resolveImages: true,
+      ...(minFabricLengthFor(group) != null ? { minFabricLength: minFabricLengthFor(group) } : {}),
       limit: 1,
       page: 1,
     }));
@@ -1793,7 +1801,10 @@ export function getBarcodeImageFilterOptions(group: StorefrontCategoryGroup) {
       availableOnly: true,
       ...(minFabricLength != null ? { minFabricLength } : {}),
     })),
-    measureDb(() => getBarcodeLabels().getProductTypeSubgroups(scopes.productTypes, scopes.businessId)),
+    measureDb(() => getBarcodeLabels().getProductTypeSubgroups(scopes.productTypes, scopes.businessId, {
+      excludedBarcodes,
+      ...(minFabricLength != null ? { minFabricLength } : {}),
+    })),
     getStorefrontClassificationFacets(group),
   ]);
   return { ...facets, ...classifications, subgroup };
@@ -1852,7 +1863,10 @@ export function getBarcodeImageSeries(group: StorefrontCategoryGroup) {
         return printDescription ? { ...item, printDescription } : item;
       }),
     }));
-  });
+  }).then(async (sections) => Promise.all(sections.map(async (section) => ({
+    ...section,
+    items: await withProductViews(section.items),
+  }))));
 }
 
 // Best Buy and New Arrivals repeat products of the other groups, so the homepage sections and filter chips leave them out.
@@ -1876,7 +1890,10 @@ export const getErpHomeSections = cache(async (limitPerGroup = 8) => {
       items: value.reduce((count, section) => count + section.items.length, 0),
     });
     return value;
-  });
+  }).then(async (sections) => Promise.all(sections.map(async (section) => ({
+    ...section,
+    items: await withProductViews(section.items),
+  }))));
 });
 
 /**

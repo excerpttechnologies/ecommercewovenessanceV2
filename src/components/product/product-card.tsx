@@ -8,6 +8,7 @@ import { ComingSoonImage } from "@/components/ui/coming-soon-image";
 import { Price } from "@/components/ui/price";
 import { WishlistButton } from "./wishlist-button";
 import { ProductCardQuantitySelector } from "./ProductCardQuantitySelector";
+import { ProductViewsCount } from "./product-views-count";
 
 export function ProductCard({ p, priority }: { p: Card; priority?: boolean }) {
   const { add } = useCart();
@@ -40,6 +41,9 @@ export function ProductCard({ p, priority }: { p: Card; priority?: boolean }) {
           <Link href={productHref} className="line-clamp-2 text-sm font-medium leading-snug text-olive hover:text-maroon">{p.web?.cardTitle || p.name}</Link>
           <p className="mt-0.5 line-clamp-1 overflow-hidden text-ellipsis whitespace-nowrap text-[11px] text-muted">{p.web?.cardDescription || [p.fabric, p.color].filter(Boolean).join(" · ")}</p>
           <Price amount={p.pricing.sellingPrice} mrp={p.pricing.mrp} size="sm" className="mt-1.5" />
+          <div className="mt-1.5 flex items-center justify-end gap-1">
+            <ProductViewsCount sku={p.sku} initial={p.views ?? 100} />
+          </div>
         </div>
         <ProductCardQuantitySelector
           sku={p.sku}

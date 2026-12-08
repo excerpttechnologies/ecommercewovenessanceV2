@@ -11,6 +11,7 @@ import { customerCareFrom, shippingReturnsFrom } from "@/lib/product-info";
 import { JsonLd } from "@/components/seo/json-ld";
 import { ERP_CATEGORY_TITLES, getBarcodeImageCatalog, type StorefrontCategoryGroup } from "@/lib/barcode-image-series";
 import { barcodeProductPath } from "@/lib/paths";
+import { ProductViewTracker } from "@/components/product/product-view-tracker";
 import {
   DEFAULT_OG_IMAGE,
   OG_DEFAULTS,
@@ -97,6 +98,7 @@ export default async function BarcodeProductPage({ params }: { params: Params })
           breadcrumbJsonLd([{ name: categoryTitle, path: `/collections/${group}` }, { name, path: barcodeProductPath(group, item.barcode) }]),
         ]}
       />
+      <ProductViewTracker sku={item.barcode} />
       <Breadcrumbs items={[{ label: categoryTitle, href: `/collections/${group}` }, { label: name }]} />
       <div className="mt-4">
         <BarcodeProductDetail

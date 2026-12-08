@@ -625,6 +625,7 @@ import {
   toImages,
 } from "@/lib/erp-mapping";
 import { barcodeImageUrl, mapLimit, resolveRecordImage } from "@/lib/erp-images";
+import { barcodeQuantityExpression } from "@/lib/barcode-quantity";
 import { env } from "@/lib/env";
 import { isNewArrivalSeriesCode, NEW_ARRIVAL_SERIES_REGEX } from "@/lib/new-arrivals";
 import { escapeRegex } from "@/lib/utils";
@@ -885,22 +886,10 @@ export function buildBarcodeMatch(params: BarcodeListParams): FilterQuery<AnyDoc
   if (params.inStockStatusOnly) and.push({ [B.status]: "IN_STOCK" });
   if (params.availableOnly) {
     and.push({ [B.status]: "IN_STOCK" });
-    and.push({
-      $or: [
-        { qtyNum: { $gt: 0 } },
-        { [B.qty]: { $gt: 0 } },
-        { [B.qty]: { $ne: "0" } },
-      ],
-    });
+    and.push({ $expr: { $gt: [barcodeQuantityExpression(), 0] } });
   }
   if (params.minFabricLength != null) {
-    const qty = {
-      $ifNull: [
-        { $convert: { input: `$${B.qty}`, to: "double", onError: null, onNull: null } },
-        { $convert: { input: `$${B.qtyText}`, to: "double", onError: null, onNull: null } },
-      ],
-    };
-    and.push({ $expr: { $gt: [qty, params.minFabricLength] } });
+    and.push({ $expr: { $gt: [barcodeQuantityExpression(), params.minFabricLength] } });
   }
   if (params.seriesPrefix?.trim()) {
     and.push({
@@ -1136,11 +1125,15 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
 
     // Step 2 — resolve published ecommerceproducts → label IDs (direct + barcode refs).
     const directLabelIds = new Set<string>();
-    const barcodeReferences: { codes: string[]; businessId?: string }[] = [];
+    const barcodeReferences: { codes: string[]; businessId?: string; itemId?: string }[] = [];
     for (const product of ecommerceProducts) {
       if (product.erpDocumentId != null) directLabelIds.add(String(product.erpDocumentId));
       const codes = savedBarcodes(product);
-      if (codes.length) barcodeReferences.push({ codes, businessId: product.businessId == null ? undefined : String(product.businessId) });
+      if (codes.length) barcodeReferences.push({
+        codes,
+        businessId: product.businessId == null ? undefined : String(product.businessId),
+        itemId: product.itemId == null ? undefined : String(product.itemId),
+      });
     }
 
     const [directLabels, barcodeLabelIds] = await Promise.all([
@@ -1329,14 +1322,10 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
     return [...new Set([...filteredDirectLabels.map((label) => String(label._id)), ...barcodeLabelIds])];
   }
 
-  /**
-   * Labels for barcodes saved on e-commerce products. Barcode numbers repeat across businesses, so a
-   * label in the product's own business (original or current) wins; when that business has none, the
-   * other labels carrying the barcode are used (the ERP form accepts those too).
-   */
+  /** Resolve saved barcodes only to labels linked to the same ERP item. */
   private async labelIdsForSavedBarcodes(
     connection: Connection,
-    references: { codes: string[]; businessId?: string }[],
+    references: { codes: string[]; businessId?: string; itemId?: string }[],
   ): Promise<string[]> {
     const codes = [...new Set(references.flatMap((reference) => reference.codes))];
     if (!codes.length) return [];
@@ -1353,7 +1342,7 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
         connection.db!.collection<AnyDoc>(ERP_BARCODE_COLLECTIONS.labels)
           .find(
             { [B.barcode]: { $in: chunk } },
-            { projection: { _id: 1, [B.barcode]: 1, [B.businessId]: 1, currentBusinessId: 1 } },
+            { projection: { _id: 1, [B.barcode]: 1, [B.businessId]: 1, [B.itemId]: 1, currentBusinessId: 1 } },
           )
           .toArray()
       )
@@ -1365,9 +1354,11 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
       byCode.set(code, [...(byCode.get(code) ?? []), label]);
     }
     const ids = new Set<string>();
-    for (const { codes: productCodes, businessId } of references) {
+    for (const { codes: productCodes, businessId, itemId } of references) {
+      if (!itemId) continue;
       for (const code of productCodes) {
-        const candidates = byCode.get(code.toUpperCase()) ?? [];
+        const candidates = (byCode.get(code.toUpperCase()) ?? [])
+          .filter((label) => String(label[B.itemId] ?? "") === itemId);
         const own = businessId
           ? candidates.filter((label) => String(label[B.businessId] ?? "") === businessId || String(label.currentBusinessId ?? "") === businessId)
           : [];
@@ -1472,26 +1463,69 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
     }));
   }
 
-  async getProductTypeSubgroups(productTypes: string[], businessId?: string): Promise<FacetOption[]> {
+  async getProductTypeSubgroups(
+    productTypes: string[],
+    businessId?: string,
+    eligibility: { excludedBarcodes?: string[]; minFabricLength?: number } = {},
+  ): Promise<FacetOption[]> {
     if (!productTypes.length) return [];
     const connection = await this.conn();
     const ecommerceProducts = await connection.db!.collection(ERP_BARCODE_COLLECTIONS.ecommerceProducts)
       .find(
         scopeToBusiness(activeEcommerceMatch(productTypes), businessId),
-        { projection: { itemId: 1, businessId: 1, _id: 0 } },
+        { projection: { itemId: 1, businessId: 1, erpDocumentId: 1, barcode: 1, barcodes: 1, publishedBarcodes: 1, _id: 0 } },
       )
       .toArray();
-    const itemIds = [...new Set(ecommerceProducts.flatMap((product) => product.itemId == null ? [] : [String(product.itemId)]))]
+    const itemIds = [...new Set(ecommerceProducts.flatMap((product) => product.itemId == null ? [] : [String(product.itemId)]))];
+    const itemObjectIds = itemIds
       .flatMap((itemId) => [itemId, toObjectIdOrString(itemId)]);
     if (!itemIds.length) return [];
     const items = await connection.db!.collection<{ _id: ErpId; subGroupId?: unknown }>("item")
-      .find({ _id: { $in: itemIds }, subGroupId: { $nin: [null, ""] } }, { projection: { _id: 1, subGroupId: 1 } })
+      .find({ _id: { $in: itemObjectIds }, subGroupId: { $nin: [null, ""] } }, { projection: { _id: 1, subGroupId: 1 } })
       .toArray();
-    const counts = new Map<string, number>();
+    const subgroupByItemId = new Map<string, string>();
     for (const item of items) {
       if (item.subGroupId == null) continue;
-      const subgroupId = String(item.subGroupId);
-      counts.set(subgroupId, (counts.get(subgroupId) ?? 0) + 1);
+      subgroupByItemId.set(String(item._id), String(item.subGroupId));
+    }
+    if (!subgroupByItemId.size) return [];
+
+    const directItemByLabelId = new Map<string, string>();
+    const barcodeReferences: { codes: string[]; businessId?: string; itemId?: string }[] = [];
+    const directLabelIds = new Set<string>();
+    for (const product of ecommerceProducts) {
+      const itemId = product.itemId == null ? undefined : String(product.itemId);
+      if (product.erpDocumentId != null) {
+        directLabelIds.add(String(product.erpDocumentId));
+        if (itemId) directItemByLabelId.set(String(product.erpDocumentId), itemId);
+      }
+      const codes = savedBarcodes(product);
+      if (codes.length) barcodeReferences.push({
+        codes,
+        businessId: product.businessId == null ? undefined : String(product.businessId),
+        itemId,
+      });
+    }
+    const barcodeLabelIds = await this.labelIdsForSavedBarcodes(connection, barcodeReferences);
+    const labelIds = [...new Set([...directLabelIds, ...barcodeLabelIds])];
+    if (!labelIds.length) return [];
+    const match = buildBarcodeMatch({
+      labelIds,
+      availableOnly: true,
+      excludedBarcodes: eligibility.excludedBarcodes,
+      minFabricLength: eligibility.minFabricLength,
+    });
+    const labels = await (await this.M()).aggregate<{ _id: unknown; itemId?: unknown }>([
+      { $match: match },
+      { $project: { _id: 1, [B.itemId]: 1 } },
+    ]);
+    const counts = new Map<string, number>();
+    for (const label of labels) {
+      const itemId = label[B.itemId] == null
+        ? directItemByLabelId.get(String(label._id))
+        : String(label[B.itemId]);
+      const subgroupId = itemId ? subgroupByItemId.get(itemId) : undefined;
+      if (subgroupId) counts.set(subgroupId, (counts.get(subgroupId) ?? 0) + 1);
     }
     if (!counts.size) return [];
     const subgroupIds = [...counts.keys()].flatMap((id) => [id, toObjectIdOrString(id)]);

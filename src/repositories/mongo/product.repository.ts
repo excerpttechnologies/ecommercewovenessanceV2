@@ -25,6 +25,13 @@ import { isNewArrivalSeriesCode, NEW_ARRIVAL_SERIES_REGEX } from "@/lib/new-arri
 import { buildCodeFamilyQueryPatterns, scoreRelatedCodeCandidate, type RelatedCodeAttributes } from "@/lib/related-search";
 import { ProductModel } from "@/models/erp/product.model";
 import { ProductWebMetaModel, type ProductWebMetaDoc } from "@/models/web/content.models";
+import { getProductViewCounts } from "@/lib/product-views";
+import {
+  barcodeQuantity as readBarcodeQuantity,
+  hasPositiveBarcodeQuantity,
+  minimumLengthForProductType,
+  positiveBarcodeQuantityMatch,
+} from "@/lib/barcode-quantity";
 import type { AnyDoc } from "@/models/_util";
 import {
   FILTER_KEYS,
@@ -262,6 +269,12 @@ export class MongoProductRepository implements ProductRepository {
     });
   }
 
+  private async withProductCardViews(items: ProductCard[]): Promise<ProductCard[]> {
+    if (!items.length) return items;
+    const counts = await getProductViewCounts(items.map((item) => item.sku));
+    return items.map((item) => ({ ...item, views: counts.get(item.sku) ?? 100 }));
+  }
+
   /* =========================================================================
    * RetailERP Catalog Search Engine (Grooretailerp1)
    *
@@ -287,12 +300,16 @@ export class MongoProductRepository implements ProductRepository {
       // -------------------------------------------------------------
       // Priority 1: Exact Barcode Match
       // -------------------------------------------------------------
-      const exactBarcodeLabels = await db.collection(ERP_BARCODE_COLLECTIONS.labels).find({
+      const exactBarcodeFilter: AnyDoc = {
         $or: [
           { [B.barcode]: normalizedQuery },
           { [B.oldBarcode]: normalizedQuery },
         ],
-      }, {
+      };
+      if (params.inStock) {
+        exactBarcodeFilter.$and = [{ [B.status]: "IN_STOCK" }, positiveBarcodeQuantityMatch()];
+      }
+      const exactBarcodeLabels = await db.collection(ERP_BARCODE_COLLECTIONS.labels).find(exactBarcodeFilter, {
         projection: {
           [B.barcode]: 1,
           [B.oldBarcode]: 1,
@@ -332,8 +349,15 @@ export class MongoProductRepository implements ProductRepository {
           return { items: [], total: 0, page: 1, limit, pages: 0 };
         }
 
-        const inStockLabels = exactBarcodeLabels.filter((l) => String(l[B.status] ?? "").toUpperCase() === "IN_STOCK");
-        const bQty = inStockLabels.reduce((sum, l) => sum + (Number(l[B.qty]) || Number(l[B.qtyText]) || 0), 0);
+        const inStockLabels = exactBarcodeLabels.filter((l) =>
+          String(l[B.status] ?? "").toUpperCase() === "IN_STOCK"
+          && (!params.inStock || hasPositiveBarcodeQuantity(l)),
+        );
+        const bQty = inStockLabels.reduce((sum, label) => sum + readBarcodeQuantity(label), 0);
+        const minLength = minimumLengthForProductType(productCategory);
+        if (params.inStock && (bQty <= 0 || (minLength != null && bQty <= minLength))) {
+          return { items: [], total: 0, page: 1, limit, pages: 0 };
+        }
         const firstLabel = inStockLabels[0] || exactBarcodeLabels[0];
 
         const mrp = (firstLabel && Number(firstLabel[B.retailPrice])) || Number(exactEcomByBarcode?.barcodePriceOverride) || 0;
@@ -417,6 +441,7 @@ export class MongoProductRepository implements ProductRepository {
             projection: {
               [B.barcode]: 1,
               [B.qty]: 1,
+              [B.qtyText]: 1,
               [B.retailPrice]: 1,
               [B.offerPrice]: 1,
               imageUrl: 1,
@@ -428,8 +453,13 @@ export class MongoProductRepository implements ProductRepository {
             }
           }).toArray();
 
-          const inStockP = pLabels.filter((l) => String(l[B.status] ?? "").toUpperCase() === "IN_STOCK");
-          const pQty = inStockP.reduce((sum, l) => sum + (Number(l[B.qty]) || 0), 0);
+          const inStockP = pLabels.filter((label) =>
+            String(label[B.status] ?? "").toUpperCase() === "IN_STOCK"
+            && (!params.inStock || hasPositiveBarcodeQuantity(label)),
+          );
+          const pQty = inStockP.reduce((sum, label) => sum + readBarcodeQuantity(label), 0);
+          const minLength = minimumLengthForProductType(p.productType);
+          if (params.inStock && (pQty <= 0 || (minLength != null && pQty <= minLength))) continue;
           const firstL = inStockP[0] || pLabels[0];
 
           const mrp = (firstL && Number(firstL[B.retailPrice])) || Number(p.barcodePriceOverride) || 0;
@@ -583,15 +613,20 @@ export class MongoProductRepository implements ProductRepository {
       ? (
           await Promise.all(
             barcodeChunks.map((chunk) =>
-              db.collection(ERP_BARCODE_COLLECTIONS.labels).find(
-                {
-                  [B.barcode]: { $in: chunk },
-                  [B.status]: "IN_STOCK",
-                },
+              db.collection(ERP_BARCODE_COLLECTIONS.labels).find({
+                $and: [
+                  {
+                    [B.barcode]: { $in: chunk },
+                    [B.status]: "IN_STOCK",
+                  },
+                  ...(params.inStock ? [positiveBarcodeQuantityMatch()] : []),
+                ],
+              },
                 {
                   projection: {
                     [B.barcode]: 1,
                     [B.qty]: 1,
+                    [B.qtyText]: 1,
                     [B.retailPrice]: 1,
                     [B.offerPrice]: 1,
                     imageUrl: 1,
@@ -630,8 +665,9 @@ export class MongoProductRepository implements ProductRepository {
       for (const b of barcodes) {
         if (params.newArrivals && !isNewArrivalSeriesCode(b)) continue;
         const bLabels = labelsByBarcode.get(b) ?? [];
-        const bQty = bLabels.reduce((sum, l) => sum + (Number(l[B.qty]) || 0), 0);
-        if (params.inStock && bQty <= 0) continue;
+        const bQty = bLabels.reduce((sum, label) => sum + readBarcodeQuantity(label), 0);
+        const minLength = minimumLengthForProductType(p.productType);
+        if (params.inStock && (bQty <= 0 || (minLength != null && bQty <= minLength))) continue;
 
         const firstLabel = bLabels[0];
         const mrp = (firstLabel && Number(firstLabel[B.retailPrice])) || Number(p.barcodePriceOverride) || 0;
@@ -947,9 +983,9 @@ export class MongoProductRepository implements ProductRepository {
         ),
       ]);
 
-      const label = labels.find((l) => (Number(l[B.qty]) || 0) > 0) || labels.find((l) => l[B.status] === "IN_STOCK") || labels[0];
+      const label = labels.find(hasPositiveBarcodeQuantity) || labels.find((l) => l[B.status] === "IN_STOCK") || labels[0];
       if (label && ecom) {
-        const totalQty = labels.reduce((sum, l) => sum + (l[B.status] === "IN_STOCK" ? (Number(l[B.qty]) || Number(l[B.qtyText]) || 0) : 0), 0);
+        const totalQty = labels.reduce((sum, l) => sum + (l[B.status] === "IN_STOCK" ? readBarcodeQuantity(l) : 0), 0);
         const mrp = Number(label[B.retailPrice]) || 0;
         const offer = Number(label[B.offerPrice]) || null;
         const sellingPrice = offer && offer > 0 && offer < mrp ? offer : mrp;
@@ -1042,8 +1078,8 @@ export class MongoProductRepository implements ProductRepository {
 
         const specificLabel = inStockLabels.find((l) => String(l[B.barcode]).toUpperCase() === upperSku);
         const totalQty = specificLabel
-          ? (Number(specificLabel[B.qty]) || 1)
-          : inStockLabels.reduce((sum, l) => sum + (Number(l[B.qty]) || 0), 0);
+          ? readBarcodeQuantity(specificLabel)
+          : inStockLabels.reduce((sum, label) => sum + readBarcodeQuantity(label), 0);
 
         const targetLabel = specificLabel || inStockLabels.find((l) => l[B.retailPrice]) || inStockLabels[0];
         const mrp = (targetLabel && Number(targetLabel[B.retailPrice])) || Number(fallbackEcom.barcodePriceOverride) || 0;
@@ -1197,8 +1233,8 @@ export class MongoProductRepository implements ProductRepository {
           continue;
         }
 
-        const label = bLabels.find((l) => (Number(l[B.qty]) || 0) > 0) || bLabels.find((l) => l[B.status] === "IN_STOCK") || bLabels[0];
-        const totalQty = bLabels.reduce((sum, l) => sum + (l[B.status] === "IN_STOCK" ? (Number(l[B.qty]) || Number(l[B.qtyText]) || 0) : 0), 0);
+        const label = bLabels.find(hasPositiveBarcodeQuantity) || bLabels.find((l) => l[B.status] === "IN_STOCK") || bLabels[0];
+        const totalQty = bLabels.reduce((sum, l) => sum + (l[B.status] === "IN_STOCK" ? readBarcodeQuantity(l) : 0), 0);
 
         const mrp = (label && Number(label[B.retailPrice])) || Number(ecom?.barcodePriceOverride) || 0;
         const offer = label && Number(label[B.offerPrice]) ? Number(label[B.offerPrice]) : null;
@@ -1302,11 +1338,14 @@ export class MongoProductRepository implements ProductRepository {
 
   async list(params: ProductListParams): Promise<Paginated<ProductCard>> {
     if (await this.isErpMode()) {
+      let result: Paginated<ProductCard>;
       if (!params.q?.trim()) {
         const cacheKey = `erp:list:${params.category ?? "all"}:${params.page ?? 1}:${params.limit ?? 24}:${params.sort ?? "default"}:${params.inStock ? 1 : 0}:${params.priceMin ?? ""}:${params.priceMax ?? ""}:${JSON.stringify(params.filters ?? {})}`;
-        return cached(cacheKey, 60_000, () => this.erpList(params));
+        result = await cached(cacheKey, 60_000, () => this.erpList(params));
+      } else {
+        result = await this.erpList(params);
       }
-      return this.erpList(params);
+      return params.inStock ? { ...result, items: await this.withProductCardViews(result.items) } : result;
     }
 
     const page = Math.max(1, params.page ?? 1);
@@ -1327,11 +1366,22 @@ export class MongoProductRepository implements ProductRepository {
     // If mock collection returned 0 but query exists, fallback to ERP catalog check
     if (total === 0 && params.q?.trim()) {
       const erpResult = await this.erpList(params);
-      if (erpResult.total > 0) return erpResult;
+      if (erpResult.total > 0) {
+        return params.inStock
+          ? { ...erpResult, items: await this.withProductCardViews(erpResult.items) }
+          : erpResult;
+      }
     }
 
     const products = await this.hydrate(docs);
-    return { items: products.map(toProductCard), total, page, limit, pages: Math.max(1, Math.ceil(total / limit)) };
+    const items = products.map(toProductCard);
+    return {
+      items: params.inStock ? await this.withProductCardViews(items) : items,
+      total,
+      page,
+      limit,
+      pages: Math.max(1, Math.ceil(total / limit)),
+    };
   }
 
   async facets(params: ProductListParams): Promise<ProductFacets> {
@@ -1484,7 +1534,7 @@ export class MongoProductRepository implements ProductRepository {
   async related(product: Product, limit = 8): Promise<ProductCard[]> {
     if (await this.isErpMode()) {
       const res = await this.erpList({ category: product.category, inStock: true, limit: limit + 1 });
-      return res.items.filter((item) => item.sku !== product.sku).slice(0, limit);
+      return this.withProductCardViews(res.items.filter((item) => item.sku !== product.sku).slice(0, limit));
     }
 
     const M = await this.M();
@@ -1493,11 +1543,19 @@ export class MongoProductRepository implements ProductRepository {
     if (product.motif) or.push({ [P.motif]: product.motif });
     if (product.category) or.push({ [P.category]: product.category });
     if (!or.length) return [];
-    const docs = await M.find({ $and: [ACTIVE_PRODUCT_QUERY, { [P.stockQty]: { $gt: 0 } }, { [P.sku]: { $ne: product.sku } }, { $or: or }] })
+    const minLength = minimumLengthForProductType(product.category);
+    const docs = await M.find({
+      $and: [
+        ACTIVE_PRODUCT_QUERY,
+        { [P.stockQty]: { $gt: minLength ?? 0 } },
+        { [P.sku]: { $ne: product.sku } },
+        { $or: or },
+      ],
+    })
       .sort(productSort("featured"))
       .limit(limit)
       .lean<AnyDoc[]>();
-    return (await this.hydrate(docs)).map(toProductCard);
+    return this.withProductCardViews((await this.hydrate(docs)).map(toProductCard));
   }
 
   async relatedForSearch(query: string, primaryItems: ProductCard[] = [], limit = 24): Promise<ProductCard[]> {
@@ -1692,8 +1750,9 @@ export class MongoProductRepository implements ProductRepository {
     for (const candidate of rankedCandidates) {
       const code = normalizeBarcode(candidate.rawBarcode);
       const labels = labelsByBarcode.get(code) ?? [];
-      const qty = labels.reduce((sum, l) => sum + (Number(l[B.qty]) || Number(l[B.qtyText]) || 0), 0);
-      if (qty <= 0) continue;
+      const qty = labels.reduce((sum, label) => sum + readBarcodeQuantity(label), 0);
+      const minLength = minimumLengthForProductType(candidate.ecom.productType);
+      if (qty <= 0 || (minLength != null && qty <= minLength)) continue;
 
       const firstLabel = labels[0];
       const p = candidate.ecom;
@@ -1804,7 +1863,7 @@ export class MongoProductRepository implements ProductRepository {
       || a.card.sku.localeCompare(b.card.sku),
     );
 
-    return scored.slice(0, limit).map((entry) => entry.card);
+    return this.withProductCardViews(scored.slice(0, limit).map((entry) => entry.card));
   }
 
   async distinctValues(key: FilterKey, categorySlug?: string): Promise<string[]> {

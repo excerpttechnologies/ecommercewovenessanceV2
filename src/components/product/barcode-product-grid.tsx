@@ -178,7 +178,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { Image as ImageIcon, ShoppingBag } from "lucide-react";
+import { ShoppingBag } from "lucide-react";
 import { useState } from "react";
 
 import type { BarcodeProduct } from "@/domain/types";
@@ -189,6 +189,7 @@ import { barcodeProductPath } from "@/lib/paths";
 import { WishlistButton } from "./wishlist-button";
 import { ProductCardQuantitySelector } from "./ProductCardQuantitySelector";
 import { isDecimalUnit } from "@/lib/product-quantity";
+import { ProductViewsCount } from "./product-views-count";
 
 /** "1 Day" / "2 Days" for a product added by ERP in the last 48 hours. */
 function launchBadge(launchedAt?: string): string | undefined {
@@ -209,32 +210,22 @@ function BarcodeProductImage({
   alt,
   sizes,
   zoomOnHover = false,
+  onAllSourcesFailed,
 }: {
   src?: string;
   fallbackSources?: string[];
   alt: string;
   sizes: string;
   zoomOnHover?: boolean;
+  onAllSourcesFailed: () => void;
 }) {
   const [failedSources, setFailedSources] = useState<string[]>([]);
-  const currentSource = [src, ...fallbackSources].find(
-    (source): source is string => Boolean(source && !failedSources.includes(source)),
+  const sources = [src, ...fallbackSources].filter(
+    (source): source is string => Boolean(source),
   );
+  const currentSource = sources.find((source) => !failedSources.includes(source));
 
-  if (!currentSource) {
-    return (
-      <div
-        role="img"
-        aria-label={`Photo unavailable for ${alt}`}
-        className="absolute inset-0 flex items-end justify-center bg-[#fbe3ea] bg-[url('/placeholders/photo-unavailable.webp')] bg-cover bg-center pb-[14%]"
-      >
-        <span className="flex items-center gap-1.5 whitespace-nowrap rounded-full bg-white px-2.5 py-1 text-[9px] font-semibold uppercase tracking-wide text-maroon shadow-[0_6px_16px_-8px_rgba(219,26,114,0.5)] sm:gap-2 sm:px-4 sm:py-1.5 sm:text-xs">
-          <ImageIcon className="h-3 w-3 sm:h-4 sm:w-4" />
-          Photo unavailable
-        </span>
-      </div>
-    );
-  }
+  if (!currentSource) return null;
 
   return (
     <Image
@@ -245,7 +236,13 @@ function BarcodeProductImage({
       unoptimized
       sizes={sizes}
       className="object-cover"
-      onError={() => setFailedSources((failed) => [...failed, currentSource])}
+      onError={() => {
+        const hasFallback = sources.some(
+          (source) => source !== currentSource && !failedSources.includes(source),
+        );
+        if (!hasFallback) onAllSourcesFailed();
+        setFailedSources((failed) => [...failed, currentSource]);
+      }}
     />
   );
 }
@@ -274,6 +271,9 @@ export function BarcodeProductGrid({
   wide?: boolean;
 }) {
   const { add } = useCart();
+  const [unavailableImageKeys, setUnavailableImageKeys] = useState<Set<string>>(
+    () => new Set(),
+  );
 
   if (!items.length) return null;
 
@@ -344,6 +344,16 @@ export function BarcodeProductGrid({
             }
           }
           const imageSources = [...new Set(rawSources)];
+          const imageKey = `${item.id}:${imageSources.join("|")}`;
+          if (!imageSources.length || unavailableImageKeys.has(imageKey)) return null;
+          const onAllSourcesFailed = () => {
+            setUnavailableImageKeys((keys) => {
+              if (keys.has(imageKey)) return keys;
+              const next = new Set(keys);
+              next.add(imageKey);
+              return next;
+            });
+          };
 
           const launched = launchBadge(item.ecommerce?.launchedAt);
 
@@ -375,12 +385,13 @@ export function BarcodeProductGrid({
                   className="absolute inset-0 block"
                 >
                   <BarcodeProductImage
-                    key={`${item.id}:${imageSources.join("|")}`}
+                    key={imageKey}
                     src={imageSources[0]}
                     fallbackSources={imageSources.slice(1)}
                     alt={codeLabel}
                     sizes={sizes}
                     zoomOnHover={zoomOnHover}
+                    onAllSourcesFailed={onAllSourcesFailed}
                   />
                 </Link>
               ) : (
@@ -388,12 +399,13 @@ export function BarcodeProductGrid({
                   className="absolute inset-0"
                 >
                   <BarcodeProductImage
-                    key={`${item.id}:${imageSources.join("|")}`}
+                    key={imageKey}
                     src={imageSources[0]}
                     fallbackSources={imageSources.slice(1)}
                     alt={codeLabel}
                     sizes={sizes}
                     zoomOnHover={zoomOnHover}
+                    onAllSourcesFailed={onAllSourcesFailed}
                   />
                 </div>
               )}
@@ -441,6 +453,7 @@ export function BarcodeProductGrid({
 
           // Product pricing
           const priceRow = price > 0 && (
+            <div className="flex items-center justify-between gap-1">
             <p className="flex flex-wrap items-center gap-x-1.5 gap-y-1 sm:gap-x-2.5">
               {discount > 0 && (
                 <span
@@ -468,6 +481,8 @@ export function BarcodeProductGrid({
                 </span>
               )}
             </p>
+            <ProductViewsCount sku={item.barcode} initial={item.views ?? 100} />
+            </div>
           );
 
           const isDecimal = isDecimalUnit(item.uom, item.uomType);

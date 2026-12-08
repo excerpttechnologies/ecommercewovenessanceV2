@@ -83,7 +83,11 @@ export interface BarcodeLabelRepository {
     dynamicFilters?: Array<{ field: string; value: string | string[] }>,
   ): Promise<string[]>;
   /** Resolve ERP subgroup filters available for active e-commerce product types. */
-  getProductTypeSubgroups(productTypes: string[], businessId?: string): Promise<FacetOption[]>;
+  getProductTypeSubgroups(
+    productTypes: string[],
+    businessId?: string,
+    eligibility?: { excludedBarcodes?: string[]; minFabricLength?: number },
+  ): Promise<FacetOption[]>;
   /** Resolve live ERP e-commerce classification filters by product type. */
   getProductTypeClassifications(
     productTypes: string[],

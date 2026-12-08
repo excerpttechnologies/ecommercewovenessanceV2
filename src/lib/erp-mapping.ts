@@ -600,6 +600,7 @@ export function toProductCard(p: Product): ProductCard {
     source: p.source,
     uom: p.uom,
     uomType: p.uomType,
+    views: p.views,
     web: p.web ? {
       cardTitle: p.web.cardTitle,
       cardDescription: p.web.cardDescription,

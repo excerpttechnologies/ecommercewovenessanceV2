@@ -23,6 +23,7 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { OG_DEFAULTS, absoluteUrl, breadcrumbJsonLd, publicImage } from "@/lib/seo";
 import { isDecimalUnit } from "@/lib/product-quantity";
 import Link from "next/link";
+import { ProductViewTracker } from "@/components/product/product-view-tracker";
 
 type ProductPageProps = {
   params: Promise<{ slug: string }>;
@@ -128,6 +129,7 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
 
   return (
     <div className="mx-auto max-w-site px-4 py-6 sm:px-6">
+      <ProductViewTracker sku={product.sku} />
       <JsonLd
         nodes={[
           jsonLd,

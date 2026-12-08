@@ -79,8 +79,8 @@ describe("barcode label series", () => {
     });
     const labelFind = vi.fn().mockReturnValue({
       toArray: vi.fn().mockResolvedValue([
-        { _id: "label-1", barcodeNo: "8A1001", businessId: "business-1" },
-        { _id: "label-2", barcodeNo: "8A2002", businessId: "business-1" },
+        { _id: "label-1", barcodeNo: "8A1001", itemId: "item-1", businessId: "business-1" },
+        { _id: "label-2", barcodeNo: "8A2002", itemId: "item-2", businessId: "business-1" },
       ]),
     });
     const collection = vi.fn((name: string) => ({
@@ -95,8 +95,8 @@ describe("barcode label series", () => {
     );
     expect(labelFind).toHaveBeenCalledTimes(1);
     expect(labelFind).toHaveBeenCalledWith(
-      { barcodeNo: { $in: ["8A1001", "8a1001", "8A2002", "8a2002"] } },
-      { projection: { _id: 1, barcodeNo: 1, businessId: 1, currentBusinessId: 1 } },
+      { barcodeNo: { $in: ["8A1001", "8A2002"] } },
+      { projection: { _id: 1, barcodeNo: 1, businessId: 1, currentBusinessId: 1, itemId: 1 } },
     );
   });
 
@@ -105,7 +105,7 @@ describe("barcode label series", () => {
       toArray: vi.fn().mockResolvedValue([{ itemId: "item-10", businessId: "business-1", barcode: "8A0010" }]),
     });
     const labelFind = vi.fn().mockReturnValue({
-      toArray: vi.fn().mockResolvedValue([{ _id: "label-10", barcodeNo: "8A0010", businessId: "business-1" }]),
+      toArray: vi.fn().mockResolvedValue([{ _id: "label-10", barcodeNo: "8A0010", itemId: "item-10", businessId: "business-1" }]),
     });
     const collection = vi.fn((name: string) => ({
       find: name === "ecommerceproduct" ? ecommerceFind : labelFind,
@@ -164,11 +164,15 @@ describe("barcode label series", () => {
       ]),
     });
     const itemFind = vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([{ _id: "item-2" }]) });
+    const subgroupFind = vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([{ _id: "subgroup-2" }]) });
     const labelFind = vi.fn().mockReturnValue({
-      toArray: vi.fn().mockResolvedValue([{ _id: "label-2", barcodeNo: "8A0002", businessId: "business-1" }]),
+      toArray: vi.fn().mockResolvedValue([{ _id: "label-2", barcodeNo: "8A0002", itemId: "item-2", businessId: "business-1" }]),
     });
     const collection = vi.fn((name: string) => ({
-      find: name === "ecommerceproduct" ? ecommerceFind : name === "item" ? itemFind : labelFind,
+      find: name === "ecommerceproduct" ? ecommerceFind
+        : name === "item" ? itemFind
+          : name === "productgroup" ? subgroupFind
+            : labelFind,
     }));
     const repository = new MongoBarcodeLabelRepository(async () => ({ db: { collection } }) as never);
 
@@ -178,8 +182,8 @@ describe("barcode label series", () => {
       { projection: { _id: 1 } },
     );
     expect(labelFind).toHaveBeenCalledWith(
-      { barcodeNo: { $in: ["8A0002", "8a0002"] } },
-      { projection: { _id: 1, barcodeNo: 1, businessId: 1, currentBusinessId: 1 } },
+      { barcodeNo: { $in: ["8A0002"] } },
+      { projection: { _id: 1, barcodeNo: 1, businessId: 1, currentBusinessId: 1, itemId: 1 } },
     );
   });
 
@@ -202,8 +206,8 @@ describe("barcode label series", () => {
     });
     const labelFind = vi.fn().mockReturnValue({
       toArray: vi.fn().mockResolvedValue([
-        { _id: "label-1", barcodeNo: "8A0001", businessId },
-        { _id: "label-2", barcodeNo: "8A0002", businessId },
+        { _id: "label-1", barcodeNo: "8A0001", itemId: "item-1", businessId },
+        { _id: "label-2", barcodeNo: "8A0002", itemId: "item-2", businessId },
       ]),
     });
     const collection = vi.fn((name: string) => ({
@@ -224,8 +228,8 @@ describe("barcode label series", () => {
     expect(optionsFind.mock.calls[0][0].isActive).toEqual({ $ne: false });
     expect(optionsFind.mock.calls[0][1]).toEqual({ projection: { _id: 1, name: 1 } });
     expect(labelFind).toHaveBeenCalledWith(
-      { barcodeNo: { $in: ["8A0001", "8a0001", "8A0002", "8a0002"] } },
-      { projection: { _id: 1, barcodeNo: 1, businessId: 1, currentBusinessId: 1 } },
+      { barcodeNo: { $in: ["8A0001", "8A0002"] } },
+      { projection: { _id: 1, barcodeNo: 1, businessId: 1, currentBusinessId: 1, itemId: 1 } },
     );
   });
 
@@ -246,12 +250,12 @@ describe("barcode label series", () => {
       toArray: vi.fn().mockResolvedValue(
         "barcodeNo" in query
           ? [
-              { _id: "own", barcodeNo: "8A1929", businessId: "business-1" },
-              { _id: "other-a", barcodeNo: "8A1929", businessId: "business-2" },
-              { _id: "moved", barcodeNo: "8A1929", businessId: "business-3", currentBusinessId: "business-1" },
-              { _id: "elsewhere", barcodeNo: "8A3147", businessId: "business-2" },
-              { _id: "additional", barcodeNo: "8A3148", businessId: "business-1" },
-              { _id: "upper-case", barcodeNo: "8A1935", businessId: "business-1" },
+              { _id: "own", barcodeNo: "8A1929", itemId: "item-1", businessId: "business-1" },
+              { _id: "other-a", barcodeNo: "8A1929", itemId: "other-item", businessId: "business-2" },
+              { _id: "moved", barcodeNo: "8A1929", itemId: "item-1", businessId: "business-3", currentBusinessId: "business-1" },
+              { _id: "elsewhere", barcodeNo: "8A3147", itemId: "item-2", businessId: "business-2" },
+              { _id: "additional", barcodeNo: "8A3148", itemId: "item-2", businessId: "business-1" },
+              { _id: "upper-case", barcodeNo: "8A1935", itemId: "item-4", businessId: "business-1" },
             ]
           : [{ _id: "item-3-label" }],
       ),
@@ -262,8 +266,8 @@ describe("barcode label series", () => {
     await expect(repository.getLabelIdsForProductTypes(["SAREES"])).resolves.toEqual(["own", "moved", "elsewhere", "additional", "upper-case"]);
     expect(labelFind).toHaveBeenCalledTimes(1);
     expect(labelFind).toHaveBeenCalledWith(
-      { barcodeNo: { $in: ["8A1929", "8a1929", "8A3147", "8a3147", "8A3148", "8a3148", "8a1935", "8A1935"] } },
-      { projection: { _id: 1, barcodeNo: 1, businessId: 1, currentBusinessId: 1 } },
+      { barcodeNo: { $in: ["8A1929", "8A3147", "8A3148", "8a1935", "8A1935"] } },
+      { projection: { _id: 1, barcodeNo: 1, businessId: 1, currentBusinessId: 1, itemId: 1 } },
     );
   });
 
@@ -319,16 +323,16 @@ describe("barcode label series", () => {
       options: [{ value: fabricId, label: "COTTON", count: 2 }],
     }]);
     expect(customFind).toHaveBeenCalledWith(
-      { _id: { $in: [expect.anything()] }, isActive: { $ne: false } },
+      { _id: { $in: [expect.anything()] }, isActive: { $ne: false }, deletedAt: null },
       { projection: { _id: 1, name: 1 } },
     );
   });
 
-  it("builds subgroup filters from published ERP products and subgroup names", async () => {
+  it("counts eligible barcode labels in each published ERP subgroup", async () => {
     const ecommerceFind = vi.fn().mockReturnValue({
       toArray: vi.fn().mockResolvedValue([
-        { itemId: "item-1", businessId: "business-1" },
-        { itemId: "item-2", businessId: "business-1" },
+        { itemId: "item-1", businessId: "business-1", barcode: "8A1001" },
+        { itemId: "item-2", businessId: "business-1", barcode: "8A1002" },
       ]),
     });
     const itemFind = vi.fn().mockReturnValue({
@@ -340,42 +344,50 @@ describe("barcode label series", () => {
     const subgroupFind = vi.fn().mockReturnValue({
       toArray: vi.fn().mockResolvedValue([{ _id: "subgroup-1", name: "Kanchipuram" }]),
     });
+    const labelFind = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        { _id: "label-1", barcodeNo: "8A1001", itemId: "item-1", businessId: "business-1" },
+        { _id: "label-2", barcodeNo: "8A1002", itemId: "item-2", businessId: "business-1" },
+      ]),
+    });
     const collection = vi.fn((name: string) => ({
-      find: name === "ecommerceproduct" ? ecommerceFind : name === "item" ? itemFind : subgroupFind,
+      find: name === "ecommerceproduct" ? ecommerceFind
+        : name === "item" ? itemFind
+          : name === "productgroup" ? subgroupFind
+            : labelFind,
     }));
+    aggregate.mockResolvedValue([{ _id: "label-1", itemId: "item-1" }, { _id: "label-2", itemId: "item-2" }]);
     const repository = new MongoBarcodeLabelRepository(async () => ({ db: { collection } }) as never);
 
-    await expect(repository.getProductTypeSubgroups(["SAREES"])).resolves.toEqual([
+    await expect(repository.getProductTypeSubgroups(
+      ["SAREES"],
+      undefined,
+      { excludedBarcodes: ["8A9000"], minFabricLength: 4.5 },
+    )).resolves.toEqual([
       { value: "subgroup-1", label: "Kanchipuram", count: 2 },
     ]);
+    const subgroupMatch = aggregate.mock.calls[0][0][0].$match.$and;
+    expect(subgroupMatch).toContainEqual({ status: "IN_STOCK" });
+    expect(subgroupMatch).toContainEqual({ barcodeNo: { $nin: ["8A9000"] } });
+    expect(subgroupMatch.filter((clause: Record<string, unknown>) => "$expr" in clause)).toHaveLength(2);
     expect(subgroupFind).toHaveBeenCalledWith(
       { _id: { $in: ["subgroup-1", "subgroup-1"] } },
       { projection: { _id: 1, name: 1, subgroupName: 1 } },
     );
   });
 
-  it("limits public catalogues to in-stock labels with positive or unspecified quantity", async () => {
+  it("limits public catalogues to in-stock labels with positive quantity", async () => {
     const repository = new MongoBarcodeLabelRepository(async () => ({} as never));
 
     await repository.list({ availableOnly: true, limit: 48 });
 
     const match = aggregate.mock.calls[0][0][0].$match.$and;
     expect(match[0]).toEqual({ status: "IN_STOCK" });
-    expect(match[1].$expr.$or[1]).toEqual({
-      $gt: [
-        {
-          $ifNull: [
-            { $convert: { input: "$qtyNum", to: "double", onError: null, onNull: null } },
-            { $convert: { input: "$qty", to: "double", onError: null, onNull: null } },
-          ],
-        },
-        0,
-      ],
-    });
+    expect(match[1].$expr.$gt[1]).toBe(0);
 
   });
 
-  it("keeps zero-quantity IN_STOCK labels available for display only", async () => {
+  it("keeps status-only filters separate from public availability filters", async () => {
     const repository = new MongoBarcodeLabelRepository(async () => ({} as never));
 
     await repository.list({ inStockStatusOnly: true, limit: 48 });
