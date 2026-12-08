@@ -509,15 +509,15 @@ export default async function CollectionPage({ params, searchParams }: { params:
             },
           ]}
         />
-        <div className="mx-auto max-w-site px-4 pb-6 pt-5 sm:px-6">
+        <div className="mx-auto max-w-site px-4 pb-3 pt-3 sm:px-6">
           <Breadcrumbs items={[{ label: title }]} />
-          <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start lg:gap-10">
+          <div className="mt-3 grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-start lg:gap-8">
             <div>
               <p className="flex items-center gap-3 text-xs font-semibold uppercase tracking-[0.2em] text-brass">
                 Our Collection <span className="h-px w-12 bg-brass/60" />
               </p>
-              <h1 className="mt-2 font-body text-5xl font-semibold leading-none tracking-tight sm:text-6xl">{title}</h1>
-              <p className="mt-3 max-w-xl font-display text-base text-ink/75 sm:text-lg">{copy.intro}</p>
+              <h1 className="mt-1 font-body text-3xl font-semibold leading-none tracking-tight sm:text-4xl">{title}</h1>
+              <p className="mt-2 font-display text-sm text-ink/75 xl:whitespace-nowrap">{copy.intro}</p>
             </div>
             <div className="flex min-w-0 flex-col gap-4 lg:max-w-[820px] lg:items-end">
               <Suspense><BarcodeCollectionFilters facets={facets!} /></Suspense>

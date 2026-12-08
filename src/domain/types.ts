@@ -754,6 +754,8 @@ export interface BarcodeProduct {
   imageIssue?: ImageIssue;
   /** How many barcodeLabel documents carry this barcode — only set when more than one. */
   barcodeLabelCount?: number;
+  /** True when the barcodeLabel's `sm` field has a value -> product card shows the Silk Certified badge. */
+  silkCertified?: boolean;
   slug: string;
   createdAt?: string;
   updatedAt?: string;

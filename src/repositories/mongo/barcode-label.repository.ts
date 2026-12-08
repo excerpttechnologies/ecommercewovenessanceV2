@@ -630,6 +630,7 @@ import { isNewArrivalSeriesCode, NEW_ARRIVAL_SERIES_REGEX } from "@/lib/new-arri
 import { escapeRegex } from "@/lib/utils";
 import { classificationLabel, loadClassificationNames } from "@/lib/erp-classification-names";
 import { BarcodeLabelModel } from "@/models/erp/barcode-label.model";
+import { checkSilkCertifiedByBarcodes } from "@/lib/silk-certified";
 import type { AnyDoc } from "@/models/_util";
 import type { BarcodeFacets, BarcodeListParams, BarcodeProduct, BarcodeSort, FacetOption, Paginated } from "@/domain/types";
 import type { BarcodeLabelRepository } from "../types";
@@ -997,6 +998,22 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
     return { items: rows.filter((r): r is BarcodeProduct => r !== null), skipped };
   }
 
+  /**
+   * "Silk Certified" badge: take each visible product's barcode, look it up in the
+   * barcodeLabel collection, and flag the product when that label's `sm` field has a
+   * value. One query for the whole page. A failed lookup never breaks the listing.
+   */
+  private async markSilkCertified(items: BarcodeProduct[]): Promise<void> {
+    if (!items.length) return;
+    try {
+      const results = await checkSilkCertifiedByBarcodes(items.map((p) => p.barcode));
+      const certified = new Set(results.filter((r) => r.silkCertified).map((r) => r.barcode));
+      for (const p of items) if (certified.has(p.barcode)) p.silkCertified = true;
+    } catch (e) {
+      console.warn(`[barcodeLabel] silk certified lookup failed: ${(e as Error).message}`);
+    }
+  }
+
   async list(params: BarcodeListParams): Promise<Paginated<BarcodeProduct> & { skipped: number }> {
     const page = Math.max(1, params.page ?? 1);
     const limit = Math.min(MAX_LIMIT, Math.max(1, params.limit ?? 40));
@@ -1059,6 +1076,7 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
       const n = shared.get(p.barcode);
       if (n && n > 1) p.barcodeLabelCount = n;
     }
+    await this.markSilkCertified(items);
     return { items, total, page, limit, pages: Math.max(1, Math.ceil(total / limit)), skipped };
   }
 
@@ -1571,6 +1589,7 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
     if (!doc) return null;
     try {
       const { items } = this.hydrate([doc]);
+      await this.markSilkCertified(items);
       return items[0] ?? null;
     } catch {
       return null;
@@ -1588,6 +1607,7 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
       ...JOIN_STAGES,
     ]);
     const { items } = this.hydrate(docs);
+    await this.markSilkCertified(items);
     const byBarcode = new Map<string, BarcodeProduct>();
     for (const item of items) if (!byBarcode.has(item.barcode)) byBarcode.set(item.barcode, item);
     return uniqueBarcodes.flatMap((barcode) => {

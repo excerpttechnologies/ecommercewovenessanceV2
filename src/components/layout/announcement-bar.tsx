@@ -36,7 +36,7 @@ export function AnnouncementBar({
       aria-label="Store information"
       role="region"
     >
-      <div className="flex h-9 items-center overflow-x-auto overscroll-x-contain">
+      <div className="we-slim-scroll flex h-9 items-center overflow-x-auto overscroll-x-contain">
         <ul className="flex w-max shrink-0 items-center">
           {uniqueItems.map(({ key, icon: Icon, content }) => (
             <li
