@@ -238,8 +238,7 @@ export function ImageGallery({
           )}
         </div>
       </div>
-
-      {open &&
+{open &&
         typeof document !== "undefined" &&
         createPortal(
           <div
