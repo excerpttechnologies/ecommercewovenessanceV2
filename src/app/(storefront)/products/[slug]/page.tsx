@@ -17,7 +17,7 @@ import { Reviews } from "@/components/product/reviews";
 import { ProductInformationTabs, type ProductOverviewRow } from "@/components/product/info-tabs";
 import { COUNTRY_OF_ORIGIN, customerCareFrom, shippingReturnsFrom } from "@/lib/product-info";
 import { SectionHeading } from "@/components/ui/section-heading";
-import { slugify } from "@/lib/utils";
+import { slugify, toUpperCaseDescription } from "@/lib/utils";
 import { formatCategoryDisplayName } from "@/lib/add-on-categories";
 import { JsonLd } from "@/components/seo/json-ld";
 import { OG_DEFAULTS, absoluteUrl, breadcrumbJsonLd, publicImage } from "@/lib/seo";
@@ -84,6 +84,8 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
 
   const displayProductCategory = product.category ? formatCategoryDisplayName(product.category) : "";
   const displayCategoryName = category ? formatCategoryDisplayName(category.name) : "";
+  const printDescription = toUpperCaseDescription(product.printDescription?.trim()) || undefined;
+  const productDescription = product.description?.trim();
 
   // Only fields the product actually carries reach the overview tab.
   const overview: ProductOverviewRow[] = [
@@ -146,12 +148,13 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
             {product.stock.status === "out_of_stock" && <Badge tone="red">Sold out</Badge>}
           </div>
           <h1 className="mt-3 text-3xl uppercase leading-tight tracking-wide text-olive sm:text-4xl">Code {product.sku}</h1>
+          {printDescription && <p className="mt-2 break-words text-sm leading-relaxed text-ink/80">{printDescription}</p>}
           <p className="mt-1 text-xs text-muted">Available Qty: {Math.max(0, product.stock.qty)} {isDecimalUnit(product.uom, product.uomType) ? "Mtr" : (product.uom || "Pc(s)")}</p>
           <div className="mt-4">
             <Price amount={product.pricing.sellingPrice} mrp={product.pricing.mrp} size="lg" />
             <p className="mt-1 text-xs text-muted">Inclusive of {product.pricing.gstPercent}% GST · Free shipping above ₹{(settings.commerce?.freeShippingAbove ?? 4999).toLocaleString("en-IN")}</p>
           </div>
-          {product.description && <p className="mt-5 text-sm leading-relaxed text-ink/85">{product.description}</p>}
+          {productDescription && productDescription.toUpperCase() !== printDescription && <p className="mt-5 text-sm leading-relaxed text-ink/85">{productDescription}</p>}
           <div className="mt-6">
             <AddToCart product={product} whatsapp={settings.whatsappNumber} siteUrl={env.NEXT_PUBLIC_SITE_URL} />
           </div>

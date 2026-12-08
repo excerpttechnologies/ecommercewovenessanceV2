@@ -589,6 +589,7 @@ export function toProductCard(p: Product): ProductCard {
     sku: p.sku,
     slug: p.slug,
     name: p.name,
+    printDescription: p.printDescription,
     category: p.category,
     subCategory: p.subCategory,
     fabric: p.fabric,

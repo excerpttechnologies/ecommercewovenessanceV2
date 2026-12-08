@@ -14,7 +14,7 @@ import { NewsletterForm } from "./newsletter-form";
 import { CategoryCircles, type CategoryCircle } from "./category-circles";
 import { ChipScroller } from "./chip-scroller";
 import { LeafSpray, Lotus, LotusDivider } from "@/components/ui/ornaments";
-import { cn, isRemoteImageSource } from "@/lib/utils";
+import { cn, isRemoteImageSource, toUpperCaseDescription } from "@/lib/utils";
 import { businessInfo, e164 } from "@/lib/business";
 import { CATEGORY_SEO } from "@/lib/seo";
 import { ERP_CATEGORY_TITLES } from "@/lib/barcode-image-series";
@@ -149,7 +149,7 @@ export function ErpImageGallery({ title, items }: { title: string; items: Barcod
               )}
             </div>
             <div className="space-y-1 p-3">
-              {item.printDescription && <p className="text-sm font-medium text-ink">{item.printDescription}</p>}
+              {item.printDescription && <p className="text-sm font-medium text-ink">{toUpperCaseDescription(item.printDescription)}</p>}
             </div>
           </article>
         ))}
@@ -159,7 +159,7 @@ export function ErpImageGallery({ title, items }: { title: string; items: Barcod
 }
 
 function getErpProductDescription(item: BarcodeProduct): string {
-  return item.printDescription?.trim() ?? "";
+  return toUpperCaseDescription(item.printDescription?.trim());
 }
 
 /** Soft pink line-art backdrop shared by the chip, review and Instagram sections. */

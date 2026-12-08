@@ -18,13 +18,17 @@ import {
 import { cached } from "@/lib/cache";
 import { getInactiveBarcodes, getProductMetaMap } from "@/lib/product-meta-cache";
 import { classificationLabel, loadClassificationNames } from "@/lib/erp-classification-names";
-import { mapLimit, probeImage } from "@/lib/erp-images";
+import { barcodeImageCandidates, mapLimit, probeImage } from "@/lib/erp-images";
+import { env } from "@/lib/env";
 import { escapeRegex } from "@/lib/utils";
 import { normalizeBarcode, isBarcodeLike } from "@/lib/barcode-search";
 import { isNewArrivalSeriesCode, NEW_ARRIVAL_SERIES_REGEX } from "@/lib/new-arrivals";
 import { buildCodeFamilyQueryPatterns, scoreRelatedCodeCandidate, type RelatedCodeAttributes } from "@/lib/related-search";
 import { ProductModel } from "@/models/erp/product.model";
 import { ProductWebMetaModel, type ProductWebMetaDoc } from "@/models/web/content.models";
+import { loadProductImageExclusions, productImageReferenceKey } from "@/lib/product-image-exclusions";
+import { getImportedPrintDescriptions } from "@/lib/product-print-descriptions";
+import { overlayPrintDescriptions } from "@/lib/print-description-mapping";
 import { getProductViewCounts } from "@/lib/product-views";
 import {
   barcodeQuantity as readBarcodeQuantity,
@@ -233,16 +237,26 @@ export class MongoProductRepository implements ProductRepository {
     });
     if (!products.length) return products;
     const Meta = await this.Meta();
-    const metas = (await Meta.find({ sku: { $in: products.map((p) => p.sku) } }).lean()) as ProductWebMetaDoc[];
+    const [metas, importedDescriptions] = await Promise.all([
+      Meta.find({ sku: { $in: products.map((p) => p.sku) } }).lean() as Promise<ProductWebMetaDoc[]>,
+      getImportedPrintDescriptions(products.map((product) => product.sku)),
+    ]);
     const bySku = new Map(metas.map((m) => [m.sku, m]));
 
     return products.map((p) => {
       const m = bySku.get(p.sku);
-      if (!m) return p;
+      const printDescription =
+        importedDescriptions.get(p.sku.trim().toUpperCase())
+        ?? m?.printDescriptionOverride?.trim()
+        ?? p.printDescription;
+      if (!m) {
+        return printDescription === p.printDescription ? p : { ...p, printDescription };
+      }
       const sellingPrice = m.priceOverride ?? p.pricing.sellingPrice;
       return {
         ...p,
         slug: m.slug || p.slug,
+        printDescription,
         images: [...p.images, ...(m.extraImages ?? [])],
         tags: Array.from(new Set([...p.tags, ...(m.webTags ?? [])])),
         pricing: m.priceOverride == null
@@ -273,6 +287,34 @@ export class MongoProductRepository implements ProductRepository {
     if (!items.length) return items;
     const counts = await getProductViewCounts(items.map((item) => item.sku));
     return items.map((item) => ({ ...item, views: counts.get(item.sku) ?? 100 }));
+  }
+
+  private async withBarcodePrintDescriptions<T extends ProductCard>(items: T[]): Promise<T[]> {
+    if (!items.length) return items;
+
+    const imported = await getImportedPrintDescriptions(items.map((item) => item.sku));
+    const descriptions = new Map<string, string>();
+    if (await this.isErpMode()) {
+      const barcodes = [...new Set(items.map((item) => item.sku.trim().toUpperCase()).filter(Boolean))];
+      const connection = await this.conn();
+      if (connection.db && barcodes.length) {
+        const labels = await connection.db
+          .collection<AnyDoc>(ERP_BARCODE_COLLECTIONS.labels)
+          .find({ [B.barcode]: { $in: barcodes } }, { projection: { [B.barcode]: 1, [B.printDescription]: 1 } })
+          .sort({ _id: -1 })
+          .toArray();
+        for (const label of labels) {
+          const barcode = String(label[B.barcode] ?? "").trim().toUpperCase();
+          const description = String(label[B.printDescription] ?? "").trim();
+          if (barcode && description && !descriptions.has(barcode)) {
+            descriptions.set(barcode, description);
+          }
+        }
+      }
+    }
+    for (const [barcode, description] of imported) descriptions.set(barcode, description);
+
+    return overlayPrintDescriptions(items, descriptions);
   }
 
   /* =========================================================================
@@ -383,6 +425,7 @@ export class MongoProductRepository implements ProductRepository {
           id: firstLabel ? String(firstLabel._id) : `${String(exactEcomByBarcode?._id ?? "prod")}-${normalizedQuery}`,
           sku: normalizedQuery,
           name: displayName,
+          printDescription: firstLabel?.[B.printDescription] || undefined,
           category: productCategory,
           subCategory: exactEcomByBarcode?.productType,
           uom,
@@ -804,8 +847,12 @@ export class MongoProductRepository implements ProductRepository {
     return this.verifyVisibleWithImages(cards);
   }
 
-  private async verifyVisibleWithImages<T extends { sku: string; images: string[] }>(entries: T[]): Promise<T[]> {
+  private async verifyVisibleWithImages<T extends { sku: string; images: string[]; printDescription?: string }>(entries: T[]): Promise<T[]> {
     if (!entries.length) return entries;
+    const [imageExclusions, importedDescriptions] = await Promise.all([
+      loadProductImageExclusions(entries.map((entry) => entry.sku)),
+      getImportedPrintDescriptions(entries.map((entry) => entry.sku)),
+    ]);
     let inactiveSet = new Set<string>();
     try {
       inactiveSet = new Set((await getInactiveBarcodes()).map((s) => s.trim().toUpperCase()));
@@ -814,14 +861,30 @@ export class MongoProductRepository implements ProductRepository {
     }
     const checked = await mapLimit(entries, 12, async (entry) => {
       if (inactiveSet.has(entry.sku.trim().toUpperCase())) return undefined;
-      const validImages: string[] = [];
-      for (const img of entry.images ?? []) {
-        if (!img) continue;
-        const ok = await probeImage(img);
-        if (ok !== false) validImages.push(img);
+      const excluded = imageExclusions.get(entry.sku.trim().toUpperCase()) ?? new Set<string>();
+      const isExcluded = (image: string) => excluded.has(productImageReferenceKey(image));
+      const verify = async (sources: string[]) => {
+        const valid: string[] = [];
+        for (const img of sources) {
+          if (!img || valid.includes(img) || isExcluded(img)) continue;
+          const ok = await probeImage(img);
+          if (ok !== false) valid.push(img);
+        }
+        return valid;
+      };
+      let validImages = await verify(entry.images ?? []);
+      if (!validImages.length) {
+        const fallbacks = barcodeImageCandidates(entry.sku, {
+          base: env.ERP_IMAGE_BASE,
+          imageBase: env.NEXT_PUBLIC_IMAGE_BASE_URL,
+          spacesHosts: env.ERP_IMAGE_SPACES_HOSTS,
+        });
+        if (!fallbacks.some(isExcluded)) validImages = await verify(fallbacks);
       }
-      if (!validImages.length) return undefined;
-      return { ...entry, images: validImages };
+      const updated = { ...entry, images: validImages };
+      const printDescription = importedDescriptions.get(entry.sku.trim().toUpperCase());
+      if (printDescription) updated.printDescription = printDescription;
+      return updated;
     });
     return checked.filter((c): c is T => Boolean(c));
   }
@@ -833,6 +896,7 @@ export class MongoProductRepository implements ProductRepository {
       for (const item of items) {
         const m = metas.get(item.sku);
         if (m) {
+          if (m.printDescriptionOverride?.trim()) item.printDescription = m.printDescriptionOverride.trim();
           if (m.cardTitle) item.web = { ...item.web, cardTitle: m.cardTitle };
           if (m.cardDescription) item.web = { ...item.web, cardDescription: m.cardDescription };
           if (m.priceOverride != null) {
@@ -1007,6 +1071,7 @@ export class MongoProductRepository implements ProductRepository {
           barcode: String(label[B.barcode] || cleanSku),
           name,
           description,
+          printDescription: label[B.printDescription] || undefined,
           category: ecom?.productType || label[B.itemName] || "Sarees",
           subCategory: ecom?.productType || label[B.itemName] || "Sarees",
           uom,
@@ -1104,6 +1169,7 @@ export class MongoProductRepository implements ProductRepository {
           barcode: cleanSku,
           name,
           description,
+          printDescription: targetLabel?.[B.printDescription] || undefined,
           category: fallbackEcom.productType || "Sarees",
           subCategory: fallbackEcom.productType,
           uom,
@@ -1257,6 +1323,7 @@ export class MongoProductRepository implements ProductRepository {
           barcode: sku,
           name,
           description,
+          printDescription: label?.[B.printDescription] || undefined,
           category: ecom?.productType || label?.[B.itemName] || "Sarees",
           subCategory: ecom?.productType || label?.[B.itemName] || "Sarees",
           uom,
@@ -1345,7 +1412,8 @@ export class MongoProductRepository implements ProductRepository {
       } else {
         result = await this.erpList(params);
       }
-      return params.inStock ? { ...result, items: await this.withProductCardViews(result.items) } : result;
+      const items = params.inStock ? await this.withProductCardViews(result.items) : result.items;
+      return { ...result, items: await this.withBarcodePrintDescriptions(items) };
     }
 
     const page = Math.max(1, params.page ?? 1);
@@ -1367,16 +1435,17 @@ export class MongoProductRepository implements ProductRepository {
     if (total === 0 && params.q?.trim()) {
       const erpResult = await this.erpList(params);
       if (erpResult.total > 0) {
-        return params.inStock
-          ? { ...erpResult, items: await this.withProductCardViews(erpResult.items) }
-          : erpResult;
+        const items = params.inStock ? await this.withProductCardViews(erpResult.items) : erpResult.items;
+        return { ...erpResult, items: await this.withBarcodePrintDescriptions(items) };
       }
     }
 
     const products = await this.hydrate(docs);
     const items = products.map(toProductCard);
     return {
-      items: params.inStock ? await this.withProductCardViews(items) : items,
+      items: await this.withBarcodePrintDescriptions(
+        params.inStock ? await this.withProductCardViews(items) : items,
+      ),
       total,
       page,
       limit,

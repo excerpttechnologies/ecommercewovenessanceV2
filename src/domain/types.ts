@@ -407,6 +407,7 @@ export type ProductCard = Pick<
   | "sku"
   | "slug"
   | "name"
+  | "printDescription"
   | "category"
   | "subCategory"
   | "fabric"

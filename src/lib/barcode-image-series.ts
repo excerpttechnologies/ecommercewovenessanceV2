@@ -1095,9 +1095,11 @@ import type { BarcodeFacets, BarcodeProduct, BarcodeSort } from "@/domain/types"
 import { getErpConnection, getWebConnection, redactMongoUri } from "@/lib/db";
 import { env } from "@/lib/env";
 import { erpEcommerceKey, loadErpEcommerceCatalogs } from "@/lib/admin/erp-ecommerce-catalog";
-import { isAllowedImageUrl, mapLimit, normalizeImageRef, probeImage } from "@/lib/erp-images";
+import { barcodeImageCandidates, isAllowedImageUrl, mapLimit, normalizeImageRef, probeImage } from "@/lib/erp-images";
 import { ERP_BEST_BUY_PRODUCT_TYPE, ERP_NEW_ARRIVAL_PRODUCT_TYPE, toImages } from "@/lib/erp-mapping";
 import { ProductWebMetaModel } from "@/models/web/content.models";
+import { loadProductImageExclusions, productImageReferenceKey } from "@/lib/product-image-exclusions";
+import { getImportedPrintDescriptions } from "@/lib/product-print-descriptions";
 import { getProductViewCounts } from "@/lib/product-views";
 import { MIN_FABRIC_LENGTH } from "@/lib/barcode-quantity";
 import { buildGalleryImages } from "@/lib/product-gallery";
@@ -1401,35 +1403,37 @@ type ProductWebOverrides = {
   extraImages: unknown[];
 };
 
-/** Website-owned overrides (description + gallery) for the page's barcodes, keyed by SKU. */
-async function loadProductWebOverrides(items: BarcodeProduct[]): Promise<Map<string, ProductWebOverrides> | null> {
-  try {
-    const metas = await measureDb(async () => ProductWebMetaModel(await getWebConnection())
-      .find({ sku: { $in: [...new Set(items.map((item) => item.barcode))] } })
-      .select({ sku: 1, printDescriptionOverride: 1, extraImages: 1, galleryPrimaryImage: 1 })
-      .lean());
-    return new Map(metas.map((meta) => [meta.sku, {
-      printDescription: typeof meta.printDescriptionOverride === "string" && meta.printDescriptionOverride.trim()
-        ? meta.printDescriptionOverride
-        : undefined,
-      galleryPrimaryImage: typeof meta.galleryPrimaryImage === "string" ? meta.galleryPrimaryImage : undefined,
-      extraImages: Array.isArray(meta.extraImages) ? meta.extraImages : [],
-    }]));
-  } catch (error) {
-    console.error("[barcode-image-series] product web metadata lookup failed:", redactMongoUri(String((error as Error)?.message ?? error)));
-    return null;
-  }
-}
+const excludedImageRefsByProduct = new WeakMap<BarcodeProduct, ReadonlySet<string>>();
 
-async function withPrintDescriptionOverrides(items: BarcodeProduct[]) {
-  if (!items.length) return items;
-  const overrides = await loadProductWebOverrides(items);
-  if (!overrides) return items;
-  // Description-only path used by the homepage series; galleries are attached after ERP details.
-  return items.map((item) => {
-    const description = overrides.get(item.barcode)?.printDescription;
-    return description ? { ...item, printDescription: description } : item;
-  });
+/** Website-owned overrides (description + gallery) for the page's barcodes, keyed by SKU. */
+async function loadProductWebOverrides(items: BarcodeProduct[]): Promise<Map<string, ProductWebOverrides>> {
+  try {
+    const barcodes = [...new Set(items.map((item) => item.barcode))];
+    const [metas, importedDescriptions] = await Promise.all([
+      measureDb(async () => ProductWebMetaModel(await getWebConnection())
+        .find({ sku: { $in: barcodes } })
+        .select({ sku: 1, printDescriptionOverride: 1, extraImages: 1, galleryPrimaryImage: 1 })
+        .lean()),
+      getImportedPrintDescriptions(barcodes),
+    ]);
+    const metaBySku = new Map(metas.map((meta) => [meta.sku, meta]));
+    return new Map(barcodes.map((barcode) => {
+      const meta = metaBySku.get(barcode);
+      return [barcode, {
+        printDescription:
+          importedDescriptions.get(barcode.trim().toUpperCase())
+          ?? (typeof meta?.printDescriptionOverride === "string" && meta.printDescriptionOverride.trim()
+            ? meta.printDescriptionOverride
+            : undefined),
+        galleryPrimaryImage: typeof meta?.galleryPrimaryImage === "string" ? meta.galleryPrimaryImage : undefined,
+        extraImages: Array.isArray(meta?.extraImages) ? meta.extraImages : [],
+      }];
+    }));
+  } catch (error) {
+    const message = redactMongoUri(String((error as Error)?.message ?? error));
+    console.error("[barcode-image-series] product web metadata lookup failed:", message);
+    throw new Error(`[barcode-image-series] product web metadata lookup failed: ${message}`);
+  }
 }
 
 /**
@@ -1440,17 +1444,33 @@ async function withPrintDescriptionOverrides(items: BarcodeProduct[]) {
  */
 export async function withProductWebOverrides(items: BarcodeProduct[]) {
   if (!items.length) return items;
-  const overrides = await loadProductWebOverrides(items);
-  if (!overrides) return items;
+  const [overrides, exclusions] = await Promise.all([
+    loadProductWebOverrides(items),
+    loadProductImageExclusions(items.map((item) => item.barcode)),
+  ]);
   return items.map((item) => {
     const meta = overrides.get(item.barcode);
-    const extras = [...(meta?.extraImages ?? []), ...(item.erpAdditionalImages ?? [])];
-    const images = buildGalleryImages(meta?.galleryPrimaryImage, extras, item.image);
-    return {
+    const excludedImageRefs = exclusions.get(item.barcode.trim().toUpperCase()) ?? new Set<string>();
+    const extras = [...(meta?.extraImages ?? []), ...(item.erpAdditionalImages ?? [])]
+      .filter((image): image is string => typeof image === "string" && !excludedImageRefs.has(productImageReferenceKey(image)));
+    const candidates = buildGalleryImages(
+      meta?.galleryPrimaryImage,
+      extras,
+      item.image,
+      Math.max(5, extras.length + 1),
+    );
+    const images = candidates.filter((image) => !excludedImageRefs.has(productImageReferenceKey(image))).slice(0, 5);
+    const resolved = {
       ...item,
       ...(meta?.printDescription ? { printDescription: meta.printDescription } : {}),
-      ...(images.length ? { images, image: images[0] } : {}),
+      images: images.length ? images : undefined,
+      image: images[0],
+      erpAdditionalImages: item.erpAdditionalImages?.filter(
+        (image) => !excludedImageRefs.has(productImageReferenceKey(image)),
+      ),
     };
+    excludedImageRefsByProduct.set(resolved, excludedImageRefs);
+    return resolved;
   });
 }
 
@@ -1555,11 +1575,47 @@ export async function withEcommerceDetails(items: BarcodeProduct[]) {
 
 async function withAvailableImages(items: BarcodeProduct[]): Promise<BarcodeProduct[]> {
   const checked = await mapLimit(items, 8, async (item) => {
-    if (!item.image) return undefined;
-    if ((await measureExternal(() => probeImage(item.image!))) === false) return undefined;
-    return item;
+    const excludedImageRefs = excludedImageRefsByProduct.get(item) ?? new Set<string>();
+    const isExcluded = (source: string) => excludedImageRefs.has(productImageReferenceKey(source));
+    const sources = [...new Set([
+      ...(item.images ?? []),
+      item.image,
+      ...(item.erpAdditionalImages ?? []),
+    ].filter((source): source is string => typeof source === "string" && !isExcluded(source)))];
+    const availableImages: string[] = [];
+    for (const source of sources) {
+      if ((await measureExternal(() => probeImage(source))) !== false) availableImages.push(source);
+    }
+    availableImages.splice(5);
+    if (!availableImages.length) {
+      const fallbacks = barcodeImageCandidates(item.barcode, {
+        base: env.ERP_IMAGE_BASE,
+        imageBase: env.NEXT_PUBLIC_IMAGE_BASE_URL,
+        spacesHosts: env.ERP_IMAGE_SPACES_HOSTS,
+      });
+      if (fallbacks.some(isExcluded)) {
+        return {
+          ...item,
+          image: undefined,
+          images: undefined,
+          erpAdditionalImages: item.erpAdditionalImages?.filter((image) => !isExcluded(image)),
+        };
+      }
+      for (const source of fallbacks) {
+        if ((await measureExternal(() => probeImage(source))) !== false) {
+          availableImages.push(source);
+          break;
+        }
+      }
+    }
+    return {
+      ...item,
+      image: availableImages[0],
+      images: availableImages.length ? availableImages : undefined,
+      erpAdditionalImages: item.erpAdditionalImages?.filter((image) => availableImages.includes(image)),
+    };
   });
-  return checked.filter((item): item is BarcodeProduct => Boolean(item));
+  return checked.flatMap((item) => item ? [item] : []);
 }
 
 /**
@@ -1841,9 +1897,9 @@ export function getBarcodeImageSeries(group: StorefrontCategoryGroup) {
         limit: 12,
         ...(minFabricLength != null ? { minFabricLength } : {}),
       });
-      const items = (await withAvailableImages(result.items))
-        .filter((item): item is typeof item & { image: string } => {
-          if (!item.image) return false;
+      const items = (await withAvailableImages(await withProductWebOverrides(result.items)))
+        .filter((item) => {
+          if (!item.image) return true;
           const imageUrl = item.image.split("?")[0];
           if (seenImages.has(imageUrl)) return false;
           seenImages.add(imageUrl);
@@ -1854,15 +1910,7 @@ export function getBarcodeImageSeries(group: StorefrontCategoryGroup) {
         items,
       });
     }
-    const items = await withPrintDescriptionOverrides(series.flatMap((group) => group.items));
-    const descriptionsById = new Map(items.map((item) => [item.id, item.printDescription]));
-    return series.map((group) => ({
-      ...group,
-      items: group.items.map((item) => {
-        const printDescription = descriptionsById.get(item.id);
-        return printDescription ? { ...item, printDescription } : item;
-      }),
-    }));
+    return series;
   }).then(async (sections) => Promise.all(sections.map(async (section) => ({
     ...section,
     items: await withProductViews(section.items),

@@ -632,6 +632,7 @@ import { escapeRegex } from "@/lib/utils";
 import { classificationLabel, loadClassificationNames } from "@/lib/erp-classification-names";
 import { BarcodeLabelModel } from "@/models/erp/barcode-label.model";
 import { checkSilkCertifiedByBarcodes } from "@/lib/silk-certified";
+import { getImportedPrintDescriptions } from "@/lib/product-print-descriptions";
 import type { AnyDoc } from "@/models/_util";
 import type { BarcodeFacets, BarcodeListParams, BarcodeProduct, BarcodeSort, FacetOption, Paginated } from "@/domain/types";
 import type { BarcodeLabelRepository } from "../types";
@@ -987,6 +988,14 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
     return { items: rows.filter((r): r is BarcodeProduct => r !== null), skipped };
   }
 
+  private async applyImportedPrintDescriptions(items: BarcodeProduct[]): Promise<void> {
+    const descriptions = await getImportedPrintDescriptions(items.map((item) => item.barcode));
+    for (const item of items) {
+      const description = descriptions.get(item.barcode.trim().toUpperCase());
+      if (description) item.printDescription = description;
+    }
+  }
+
   /**
    * "Silk Certified" badge: take each visible product's barcode, look it up in the
    * barcodeLabel collection, and flag the product when that label's `sm` field has a
@@ -1061,6 +1070,7 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
           };
         })
       : hydratedItems;
+    await this.applyImportedPrintDescriptions(items);
     for (const p of items) {
       const n = shared.get(p.barcode);
       if (n && n > 1) p.barcodeLabelCount = n;
@@ -1621,13 +1631,17 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
     const M = await this.M();
     const doc = await M.findOne({ [B.barcode]: barcode }, PROJECTION).sort({ _id: -1 }).lean<AnyDoc>();
     if (!doc) return null;
+    let item: BarcodeProduct | undefined;
     try {
       const { items } = this.hydrate([doc]);
-      await this.markSilkCertified(items);
-      return items[0] ?? null;
+      item = items[0];
     } catch {
       return null;
     }
+    if (!item) return null;
+    await this.applyImportedPrintDescriptions([item]);
+    await this.markSilkCertified([item]);
+    return item;
   }
 
   async getByBarcodes(barcodes: string[]): Promise<BarcodeProduct[]> {
@@ -1641,6 +1655,7 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
       ...JOIN_STAGES,
     ]);
     const { items } = this.hydrate(docs);
+    await this.applyImportedPrintDescriptions(items);
     await this.markSilkCertified(items);
     const byBarcode = new Map<string, BarcodeProduct>();
     for (const item of items) if (!byBarcode.has(item.barcode)) byBarcode.set(item.barcode, item);

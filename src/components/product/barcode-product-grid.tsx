@@ -182,8 +182,9 @@ import { ShoppingBag } from "lucide-react";
 import { useState } from "react";
 
 import type { BarcodeProduct } from "@/domain/types";
+import { ComingSoonImage } from "@/components/ui/coming-soon-image";
 import { useCart } from "@/hooks/useCart";
-import { cn, formatINR } from "@/lib/utils";
+import { cn, formatINR, toUpperCaseDescription } from "@/lib/utils";
 import { swatchColor } from "@/lib/colour";
 import { barcodeProductPath } from "@/lib/paths";
 import { WishlistButton } from "./wishlist-button";
@@ -210,14 +211,12 @@ function BarcodeProductImage({
   alt,
   sizes,
   zoomOnHover = false,
-  onAllSourcesFailed,
 }: {
   src?: string;
   fallbackSources?: string[];
   alt: string;
   sizes: string;
   zoomOnHover?: boolean;
-  onAllSourcesFailed: () => void;
 }) {
   const [failedSources, setFailedSources] = useState<string[]>([]);
   const sources = [src, ...fallbackSources].filter(
@@ -225,7 +224,9 @@ function BarcodeProductImage({
   );
   const currentSource = sources.find((source) => !failedSources.includes(source));
 
-  if (!currentSource) return null;
+  if (!currentSource) {
+    return <ComingSoonImage className="absolute inset-0" label="Photo unavailable" />;
+  }
 
   return (
     <Image
@@ -235,14 +236,8 @@ function BarcodeProductImage({
       fill
       unoptimized
       sizes={sizes}
-      className="object-cover"
-      onError={() => {
-        const hasFallback = sources.some(
-          (source) => source !== currentSource && !failedSources.includes(source),
-        );
-        if (!hasFallback) onAllSourcesFailed();
-        setFailedSources((failed) => [...failed, currentSource]);
-      }}
+      className={cn("object-cover", zoomOnHover && "transition-transform duration-500 group-hover:scale-105")}
+      onError={() => setFailedSources((failed) => [...failed, currentSource])}
     />
   );
 }
@@ -271,9 +266,6 @@ export function BarcodeProductGrid({
   wide?: boolean;
 }) {
   const { add } = useCart();
-  const [unavailableImageKeys, setUnavailableImageKeys] = useState<Set<string>>(
-    () => new Set(),
-  );
 
   if (!items.length) return null;
 
@@ -318,7 +310,7 @@ export function BarcodeProductGrid({
 
           // Customer-facing cards show the barcode/code only; item names stay internal.
           const codeLabel = `Code ${item.barcode}`;
-          const printDescription = item.printDescription?.trim() || undefined;
+          const printDescription = toUpperCaseDescription(item.printDescription?.trim()) || undefined;
 
           const colour = item.ecommerce?.attributes?.color;
 
@@ -345,15 +337,6 @@ export function BarcodeProductGrid({
           }
           const imageSources = [...new Set(rawSources)];
           const imageKey = `${item.id}:${imageSources.join("|")}`;
-          if (!imageSources.length || unavailableImageKeys.has(imageKey)) return null;
-          const onAllSourcesFailed = () => {
-            setUnavailableImageKeys((keys) => {
-              if (keys.has(imageKey)) return keys;
-              const next = new Set(keys);
-              next.add(imageKey);
-              return next;
-            });
-          };
 
           const launched = launchBadge(item.ecommerce?.launchedAt);
 
@@ -391,7 +374,6 @@ export function BarcodeProductGrid({
                     alt={codeLabel}
                     sizes={sizes}
                     zoomOnHover={zoomOnHover}
-                    onAllSourcesFailed={onAllSourcesFailed}
                   />
                 </Link>
               ) : (
@@ -405,7 +387,6 @@ export function BarcodeProductGrid({
                     alt={codeLabel}
                     sizes={sizes}
                     zoomOnHover={zoomOnHover}
-                    onAllSourcesFailed={onAllSourcesFailed}
                   />
                 </div>
               )}
@@ -575,12 +556,10 @@ export function BarcodeProductGrid({
                   Code {item.barcode}
                 </p>
 
-                {printDescription ? (
+                {printDescription && (
                   <p className="mt-1 line-clamp-2 break-words text-[11px] leading-snug text-muted sm:text-xs">
                     {printDescription}
                   </p>
-                ) : (
-                  <p className="mt-0.5 h-3.5 sm:h-4" aria-hidden />
                 )}
 
                 {list && classifications.length > 0 && (

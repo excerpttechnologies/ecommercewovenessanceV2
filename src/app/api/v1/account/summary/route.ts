@@ -93,7 +93,7 @@ export const GET = handler(async () => {
       price: p.pricing.sellingPrice,
       mrp: p.pricing.mrp,
       image,
-      href: image ? `/products/${p.slug}` : `/products/${p.slug}?comingSoon=1&name=${encodeURIComponent(p.name)}`,
+      href: image ? `/products/${p.slug}` : `/products/${p.slug}?comingSoon=1&code=${encodeURIComponent(p.sku)}`,
     };
   });
 

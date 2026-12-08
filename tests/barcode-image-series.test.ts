@@ -52,6 +52,7 @@ vi.mock("@/lib/admin/erp-ecommerce-catalog", () => ({
 }));
 
 let productMetaDocs: Record<string, unknown>[] = [];
+let productImageExclusionDocs: Record<string, unknown>[] = [];
 
 vi.mock("@/models/web/content.models", () => ({
   ProductWebMetaModel: () => ({
@@ -62,6 +63,11 @@ vi.mock("@/models/web/content.models", () => ({
         lean: async () => docs,
       };
     },
+  }),
+  ProductImageExclusionModel: () => ({
+    find: () => ({
+      select: () => ({ lean: async () => productImageExclusionDocs }),
+    }),
   }),
 }));
 
@@ -89,6 +95,7 @@ describe("getBarcodeImageCatalog", () => {
     getLabelIdsForProductGroups.mockReset().mockResolvedValue(["group-label"]);
     list.mockReset();
     productMetaDocs = [];
+    productImageExclusionDocs = [];
     productTypeDocs = [{
       value: "SAREES",
       ecommerceSlug: "sarees",
@@ -161,6 +168,30 @@ describe("getBarcodeImageCatalog", () => {
       availableOnly: true,
       minFabricLength: 4.5,
     }));
+  });
+
+  it("uses the barcode's public image when no ERP image reference is saved", async () => {
+    mockImageAvailability(["/1/1/barcodes/9A2766.jpg"]);
+    list.mockResolvedValue({
+      items: [{
+        id: "label-9a2766",
+        barcode: "9A2766",
+        itemId: "item-9a2766",
+        businessId: "business-1",
+      }],
+      total: 1,
+      page: 1,
+      limit: 1,
+      pages: 1,
+      skipped: 0,
+    });
+
+    const result = await getBarcodeImageCatalog("sarees", 1, { q: "9A2766" });
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].image).toBe(
+      "https://templeimg.blr1.digitaloceanspaces.com/1/1/barcodes/9A2766.jpg",
+    );
   });
 
   it("filters a category using the matching ERP e-commerce classification", async () => {
@@ -364,7 +395,7 @@ describe("getBarcodeImageCatalog", () => {
   });
 
   it("attaches the saved gallery in order with the barcode photo as the default primary", async () => {
-    mockImageAvailability(["8A2524.jpg"]);
+    mockImageAvailability(["8A2524.jpg", "side.jpg", "back.jpg"]);
     const image = "https://erp.wovenessence.in/august_8A_images/8A2524.jpg";
     list.mockResolvedValue({
       items: [{ id: "label-1", itemId: "item-1", businessId: "business-1", barcode: "8A2524", image, qtyNum: 12 }],
@@ -393,7 +424,7 @@ describe("getBarcodeImageCatalog", () => {
   });
 
   it("uses the saved gallery primary override without overwriting the ERP barcode photo", async () => {
-    mockImageAvailability(["8A2524.jpg", "gallery-primary.jpg"]);
+    mockImageAvailability(["8A2524.jpg", "gallery-primary.jpg", "side.jpg"]);
     const image = "https://erp.wovenessence.in/august_8A_images/8A2524.jpg";
     list.mockResolvedValue({
       items: [{ id: "label-1", itemId: "item-1", businessId: "business-1", barcode: "8A2524", image, qtyNum: 12 }],
@@ -419,7 +450,7 @@ describe("getBarcodeImageCatalog", () => {
   });
 
   it("builds the saved gallery after the ERP e-commerce image replaces a missing barcode photo", async () => {
-    mockImageAvailability(["templeimg.blr1.digitaloceanspaces.com"]);
+    mockImageAvailability(["templeimg.blr1.digitaloceanspaces.com", "texture.jpg"]);
     const erpImage = "https://templeimg.blr1.digitaloceanspaces.com/1/1/barcodes/4A1277.jpg";
     list.mockResolvedValue({
       items: [{
@@ -459,7 +490,7 @@ describe("getBarcodeImageCatalog", () => {
   });
 
   it("merges ERP additionalImages after website extras and removes duplicates", async () => {
-    mockImageAvailability(["4A1277.jpg"]);
+    mockImageAvailability(["4A1277.jpg", "4A1277-side.jpg", "back.jpg", "4A1277-detail.jpg"]);
     const main = "https://templeimg.blr1.digitaloceanspaces.com/1/1/barcodes/4A1277.jpg";
     const side = "https://templeimg.blr1.digitaloceanspaces.com/1/1/barcodes/4A1277-side.jpg";
     const detail = "https://templeimg.blr1.digitaloceanspaces.com/1/1/barcodes/4A1277-detail.jpg";
@@ -497,7 +528,7 @@ describe("getBarcodeImageCatalog", () => {
   });
 
   it("supports ERP additionalImages when no website gallery metadata exists", async () => {
-    mockImageAvailability(["8A2524.jpg"]);
+    mockImageAvailability(["8A2524.jpg", "pallu.jpg"]);
     const main = "https://templeimg.blr1.digitaloceanspaces.com/1/1/barcodes/8A2524.jpg";
     const pallu = "https://templeimg.blr1.digitaloceanspaces.com/1/1/barcodes/8A2524-pallu.jpg";
     list.mockResolvedValue({
@@ -516,6 +547,57 @@ describe("getBarcodeImageCatalog", () => {
 
     expect(result.items[0].images).toEqual([main, pallu]);
     expect(result.items[0].erpAdditionalImages).toEqual([pallu]);
+  });
+
+  it("suppresses excluded images and keeps a clean alternate gallery image", async () => {
+    mockImageAvailability(["clean.jpg"]);
+    const barcode = "8A2524";
+    const primary = "https://templeimg.blr1.digitaloceanspaces.com/1/1/barcodes/8A2524.jpg";
+    const excluded = "https://templeimg.blr1.digitaloceanspaces.com/1/1/barcodes/8A2524-slip.jpg";
+    const clean = "https://templeimg.blr1.digitaloceanspaces.com/1/1/barcodes/8A2524-clean.jpg";
+    list.mockResolvedValue({
+      items: [{ id: "label-1", barcode, image: primary }],
+      total: 1,
+      page: 1,
+      limit: 48,
+      pages: 1,
+      skipped: 0,
+    });
+    productMetaDocs = [{
+      sku: barcode,
+      galleryPrimaryImage: excluded,
+      extraImages: [excluded, clean],
+    }];
+    productImageExclusionDocs = [
+      { sku: barcode, imageUrl: excluded, status: "excluded" },
+      { sku: barcode, imageUrl: primary, status: "excluded" },
+    ];
+
+    const result = await getBarcodeImageCatalog("sarees", 1);
+
+    expect(result.items[0].image).toBe(clean);
+    expect(result.items[0].images).toEqual([clean]);
+    expect(result.items[0].erpAdditionalImages).toBeUndefined();
+  });
+
+  it("does not restore an excluded barcode image as an automatic fallback", async () => {
+    mockImageAvailability(["/barcodes/9A2766.jpg"]);
+    const excluded = "https://templeimg.blr1.digitaloceanspaces.com/1/1/barcodes/9A2766.jpg";
+    list.mockResolvedValue({
+      items: [{ id: "label-9a2766", barcode: "9A2766" }],
+      total: 1,
+      page: 1,
+      limit: 1,
+      pages: 1,
+      skipped: 0,
+    });
+    productImageExclusionDocs = [{ sku: "9A2766", imageUrl: excluded, status: "excluded" }];
+
+    const result = await getBarcodeImageCatalog("sarees", 1, { q: "9A2766" });
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].image).toBeUndefined();
+    expect(result.items[0].images).toBeUndefined();
   });
 
   it("keeps a one-photo product as a one-image gallery", async () => {
@@ -539,7 +621,7 @@ describe("getBarcodeImageCatalog", () => {
   });
 
   it("caps the combined website and ERP gallery at five images", async () => {
-    mockImageAvailability(["extra-0.jpg"]);
+    mockImageAvailability(["extra-", "side.jpg", "back.jpg"]);
     const erpExtras = Array.from({ length: 6 }, (_, index) => `https://templeimg.blr1.digitaloceanspaces.com/1/1/barcodes/extra-${index}.jpg`);
     list.mockResolvedValue({
       items: [{ id: "label-1", itemId: "item-1", businessId: "business-1", barcode: "8A2524" }],
@@ -567,7 +649,7 @@ describe("getBarcodeImageCatalog", () => {
     ]);
   });
 
-  it("excludes a barcode from listings and counts when its final storefront photo cannot be loaded", async () => {
+  it("keeps products with no loadable photo so the storefront can show a placeholder", async () => {
     loadErpEcommerceCatalogs.mockResolvedValue(new Map([
       ["item-no-photo:business-1", {
         raw: { image: "https://templeimg.blr1.digitaloceanspaces.com/no-photo.jpg" },
@@ -590,9 +672,11 @@ describe("getBarcodeImageCatalog", () => {
 
     const result = await getBarcodeImageCatalog("sarees", 1);
 
-    expect(result.total).toBe(0);
-    expect(result.items).toHaveLength(0);
-    expect(result.pages).toBe(0);
+    expect(result.total).toBe(1);
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].image).toBeUndefined();
+    expect(result.items[0].images).toBeUndefined();
+    expect(result.pages).toBe(1);
   });
 
   it("shares one catalog result for identical filters (TTL cache)", async () => {
@@ -607,7 +691,7 @@ describe("getBarcodeImageCatalog", () => {
     expect(list).toHaveBeenCalledTimes(1);
   });
 
-  it("omits unavailable photos from the legacy category series too", async () => {
+  it("keeps legacy category products with unavailable photos for placeholder rendering", async () => {
     mockImageAvailability(["9A9999.jpg"]);
     const makeLabel = (barcode: string) => ({
       id: `label-${barcode}`,
@@ -621,8 +705,9 @@ describe("getBarcodeImageCatalog", () => {
     const result = await getBarcodeImageSeries("sarees");
 
     expect(result.map((series) => series.items.map((item) => item.barcode))).toEqual([
-      [],
+      ["8A9998"],
       ["9A9999"],
     ]);
+    expect(result[0].items[0].image).toBeUndefined();
   });
 });

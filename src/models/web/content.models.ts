@@ -285,3 +285,52 @@ export const ProductWebMetaSchema = new Schema(
 export type ProductWebMetaDoc = InferSchemaType<typeof ProductWebMetaSchema>;
 export const ProductWebMetaModel = (c: Connection) =>
   getModel<ProductWebMetaDoc>(c, "ProductWebMeta", ProductWebMetaSchema);
+
+/* ---------------- Customer-facing product image exclusions ---------------- */
+export const ProductImageExclusionSchema = new Schema(
+  {
+    sku: { type: String, required: true },
+    /** Original image reference without expiring/signature query parameters. */
+    imageUrl: { type: String, required: true },
+    reason: {
+      type: String,
+      enum: [
+        "receipt",
+        "paper-slip",
+        "handwritten-note",
+        "inspection-form",
+        "measurement-sheet",
+        "product-identification-card",
+        "other-paper-document",
+      ],
+      required: true,
+    },
+    status: { type: String, enum: ["excluded"], default: "excluded" },
+    reviewedAt: { type: Date, default: Date.now },
+  },
+  { collection: "productImageExclusions", timestamps: true },
+);
+ProductImageExclusionSchema.index({ sku: 1, imageUrl: 1 }, { unique: true });
+export type ProductImageExclusionDoc = InferSchemaType<typeof ProductImageExclusionSchema>;
+export const ProductImageExclusionModel = (c: Connection) =>
+  getModel<ProductImageExclusionDoc>(c, "ProductImageExclusion", ProductImageExclusionSchema);
+
+/* ---------------- Barcode-specific print descriptions imported from workbook ---------------- */
+export const ProductPrintDescriptionSchema = new Schema(
+  {
+    barcode: { type: String, required: true, trim: true },
+    printDescription: { type: String, required: true },
+    sourceWorkbook: { type: String, required: true },
+    sourceRow: { type: Number, required: true },
+  },
+  {
+    collection: "productPrintDescriptions",
+    timestamps: true,
+    autoIndex: false,
+    autoCreate: false,
+  },
+);
+ProductPrintDescriptionSchema.index({ barcode: 1 }, { unique: true });
+export type ProductPrintDescriptionDoc = InferSchemaType<typeof ProductPrintDescriptionSchema>;
+export const ProductPrintDescriptionModel = (c: Connection) =>
+  getModel<ProductPrintDescriptionDoc>(c, "ProductPrintDescription", ProductPrintDescriptionSchema);

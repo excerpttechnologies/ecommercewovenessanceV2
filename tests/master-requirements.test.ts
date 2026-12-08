@@ -10,12 +10,28 @@ vi.mock("@/lib/product-meta-cache", () => ({
   getInactiveBarcodes: async () => [],
   invalidateProductMetaCache: () => {},
 }));
+vi.mock("@/lib/product-views", () => ({
+  getProductViewCounts: async (skus: string[]) => new Map(skus.map((sku) => [sku, 100])),
+}));
+const { loadProductImageExclusions } = vi.hoisted(() => ({
+  loadProductImageExclusions: vi.fn(),
+}));
+vi.mock("@/lib/product-image-exclusions", () => ({
+  loadProductImageExclusions,
+  productImageReferenceKey: (source: string) => {
+    const url = new URL(source, "https://erp.wovenessence.in");
+    url.search = "";
+    url.hash = "";
+    return url.toString();
+  },
+}));
 
 const { MongoProductRepository } = await import("@/repositories/mongo/product.repository");
 
 describe("Master Prompt Requirements Verification", () => {
   beforeEach(() => {
     clearCache();
+    loadProductImageExclusions.mockResolvedValue(new Map());
     const state = (globalThis as typeof globalThis & {
       __erpImageProbe?: { cache: Map<string, unknown>; inflight: Map<string, unknown>; hostDownUntil: Map<string, number> };
     }).__erpImageProbe;
@@ -233,10 +249,14 @@ describe("Master Prompt Requirements Verification", () => {
 
     const repo = new MongoProductRepository(async () => erpConn, "erp", {} as never);
 
-    // Filtered listing returns ONLY the product whose image is valid and matching fabric
+    // Keep eligible products even when their images are unavailable, so the storefront can use
+    // its standard placeholder instead of incorrectly presenting "no products found".
     const res = await repo.list({ filters: { fabric: ["Pure Silk"] }, inStock: true });
-    expect(res.items.map((i) => i.sku)).toEqual(["8A5001"]);
-    expect(res.total).toBe(1);
+    expect(res.items.map((i) => i.sku)).toEqual(["8A5001", "8A5002", "8A5003"]);
+    expect(res.items[0].images).toEqual([validImg]);
+    expect(res.items[1].images).toEqual([]);
+    expect(res.items[2].images).toEqual([]);
+    expect(res.total).toBe(3);
 
     // Requesting a non-matching fabric excludes it cleanly
     const unmatched = await repo.list({ filters: { fabric: ["Linen"] }, inStock: true });
@@ -259,5 +279,64 @@ describe("Master Prompt Requirements Verification", () => {
     };
     expect(facets.configuredFilters?.length).toBe(2);
     expect(facets.dynamic?.["filter_by-design"]?.[0].label).toBe("Temple Border");
+  });
+
+  it("finds 9A2766 using its public barcode image when the ERP item links a sibling image", async () => {
+    const barcode = "9A2766";
+    const expectedImage = `https://templeimg.blr1.digitaloceanspaces.com/1/1/barcodes/${barcode}.jpg`;
+    const product = {
+      _id: new Types.ObjectId(),
+      itemId: "6a9187d98f389a91529a1918",
+      businessId: "6a853cdefb266c4358beb548",
+      productType: "SAREES",
+      status: "active",
+      isPublished: true,
+      barcode: "8A3987",
+      publishedBarcodes: [barcode],
+      displayName: "15-S-KOL",
+      image: "https://erp.wovenessence.in/images/8A/8A3987.jpg",
+    };
+    const label = {
+      _id: new Types.ObjectId(),
+      barcodeNo: barcode,
+      itemId: product.itemId,
+      businessId: product.businessId,
+      status: "IN_STOCK",
+      qtyNum: 1,
+      qty: "1",
+      retailPrice: 4500,
+    };
+    const conn = {
+      db: {
+        collection: (name: string) => name === "barcodeLabel"
+          ? { find: () => ({ toArray: async () => [label] }) }
+          : { findOne: async () => product },
+      },
+    } as never;
+    vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
+      const available = String(input).includes("/1/1/barcodes/9A2766.jpg");
+      return new Response(null, {
+        status: available ? 206 : 404,
+        headers: { "content-type": available ? "image/jpeg" : "text/html" },
+      });
+    }));
+
+    const repo = new MongoProductRepository(async () => conn, "erp", {} as never);
+    const result = await repo.list({ q: barcode, inStock: true });
+
+    expect(result.items).toHaveLength(1);
+    expect(result.items[0].sku).toBe(barcode);
+    expect(result.items[0].images).toEqual([expectedImage]);
+    expect(result.items[0].stock.qty).toBe(1);
+
+    loadProductImageExclusions.mockResolvedValue(new Map([
+      [barcode, new Set([expectedImage])],
+    ]));
+    clearCache();
+    const excludedRepo = new MongoProductRepository(async () => conn, "erp", {} as never);
+    const excludedResult = await excludedRepo.list({ q: barcode, inStock: true });
+
+    expect(excludedResult.items).toHaveLength(1);
+    expect(excludedResult.items[0].images).toEqual([]);
   });
 });

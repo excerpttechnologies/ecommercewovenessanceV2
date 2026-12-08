@@ -7,6 +7,7 @@ import {
 } from "@/models/web/instagram-curation.model";
 import { getMasterData } from "@/repositories";
 import { formatINR } from "@/lib/utils";
+import { visibleProductName } from "@/lib/product-display-name";
 
 export const dynamic = "force-dynamic";
 
@@ -92,6 +93,7 @@ export default async function InstagramShopPage() {
               const price =
                 product.web?.priceOverride ??
                 product.pricing.sellingPrice;
+              const productName = visibleProductName(product.name);
 
               return (
                 <Link
@@ -103,7 +105,7 @@ export default async function InstagramShopPage() {
                     {product.images?.[0] ? (
                       <img
                         src={product.images[0]}
-                        alt={product.name}
+                        alt={productName ?? ""}
                         className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                         loading="lazy"
                       />
@@ -115,9 +117,11 @@ export default async function InstagramShopPage() {
                   </div>
 
                   <div className="pt-3">
-                    <h2 className="line-clamp-2 text-sm font-medium">
-                      {product.name}
-                    </h2>
+                    {productName && (
+                      <h2 className="line-clamp-2 text-sm font-medium">
+                        {productName}
+                      </h2>
+                    )}
                     <p className="mt-1 text-sm">
                       {formatINR(price)}
                     </p>

@@ -10,6 +10,7 @@ import { Price } from "@/components/ui/price";
 import { useUi } from "@/store/ui";
 import { OrderItemImage } from "@/components/ui/order-item-image";
 import { isBarcodeLike } from "@/lib/barcode-search";
+import { toUpperCaseDescription } from "@/lib/utils";
 
 export function SearchOverlay() {
   const open = useUi((s) => s.searchOpen);
@@ -77,7 +78,11 @@ export function SearchOverlay() {
               </div>
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-medium uppercase tracking-wide">Code {p.sku}</p>
-                <p className="text-xs text-muted">{p.fabric}</p>
+                {(p.printDescription?.trim() || p.fabric) && (
+                  <p className="line-clamp-2 break-words text-xs text-muted">
+                    {p.printDescription?.trim() ? toUpperCaseDescription(p.printDescription.trim()) : p.fabric}
+                  </p>
+                )}
               </div>
               <Price amount={p.pricing.sellingPrice} size="sm" />
             </Link>
