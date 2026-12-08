@@ -1,6 +1,7 @@
 "use client";
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Image as ImageIcon, X, ZoomIn } from "lucide-react";
 import { cn, isRemoteImageSource } from "@/lib/utils";
 
@@ -238,58 +239,61 @@ export function ImageGallery({
         </div>
       </div>
 
-      {open && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={`${alt} full screen gallery`}
-          className="fixed inset-0 z-[90] flex items-center justify-center bg-black/85 p-4"
-          onClick={() => setOpen(false)}
-        >
-          <button
-            type="button"
-            autoFocus
+      {open &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`${alt} full screen gallery`}
+            className="fixed inset-0 z-[90] flex items-center justify-center bg-black/85 p-4 sm:p-8"
             onClick={() => setOpen(false)}
-            aria-label="Close"
-            className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-white text-olive"
           >
-            <X className="h-5 w-5" />
-          </button>
-          <div className="relative h-full w-full max-w-5xl" onClick={(event) => event.stopPropagation()}>
-            <Image
-              src={current.src}
-              alt={current.label ? `${alt} — ${current.label}` : alt}
-              fill
-              unoptimized={unoptimized(current.src)}
-              sizes="100vw"
-              className="object-contain"
-            />
-            {multiple && (
-              <>
-                <button
-                  type="button"
-                  aria-label="Previous image"
-                  onClick={() => go(-1)}
-                  className="absolute left-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-olive shadow-card hover:bg-white"
-                >
-                  <ChevronLeft className="h-6 w-6" />
-                </button>
-                <button
-                  type="button"
-                  aria-label="Next image"
-                  onClick={() => go(1)}
-                  className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-olive shadow-card hover:bg-white"
-                >
-                  <ChevronRight className="h-6 w-6" />
-                </button>
-                <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-olive shadow-card">
-                  {selectedIndex + 1} / {count}{current.label ? ` · ${current.label}` : ""}
-                </span>
-              </>
-            )}
-          </div>
-        </div>
-      )}
+            <button
+              type="button"
+              autoFocus
+              onClick={() => setOpen(false)}
+              aria-label="Close"
+              className="absolute right-4 top-4 z-20 flex h-10 w-10 items-center justify-center rounded-full bg-white text-olive shadow-card transition-colors hover:bg-white/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <div className="relative h-full w-full max-w-5xl" onClick={(event) => event.stopPropagation()}>
+              <Image
+                src={current.src}
+                alt={current.label ? `${alt} — ${current.label}` : alt}
+                fill
+                unoptimized={unoptimized(current.src)}
+                sizes="100vw"
+                className="object-contain"
+              />
+              {multiple && (
+                <>
+                  <button
+                    type="button"
+                    aria-label="Previous image"
+                    onClick={() => go(-1)}
+                    className="absolute left-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-olive shadow-card hover:bg-white"
+                  >
+                    <ChevronLeft className="h-6 w-6" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Next image"
+                    onClick={() => go(1)}
+                    className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-olive shadow-card hover:bg-white"
+                  >
+                    <ChevronRight className="h-6 w-6" />
+                  </button>
+                  <span className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-white/90 px-3 py-1 text-xs font-medium text-olive shadow-card">
+                    {selectedIndex + 1} / {count}{current.label ? ` · ${current.label}` : ""}
+                  </span>
+                </>
+              )}
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
