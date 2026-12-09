@@ -103,6 +103,13 @@ const categoryImageOverrides: Record<string, string> = {
   dupatta: "/categories/dupatta.webp",
 };
 
+/** Order of the "Shop by Category" circles; mirrors STOREFRONT_NAV in header-client.tsx. */
+const CIRCLE_NAV_ORDER = ["fabrics", "plain-fabrics", "sarees", "dupatta"];
+const circleNavRank = (slug: string) => {
+  const i = CIRCLE_NAV_ORDER.indexOf(slug);
+  return i === -1 ? CIRCLE_NAV_ORDER.length : i;
+};
+
 const extraCategoryCircles = [
   { id: "circle-new", name: "New Arrivals", href: "/collections/sarees?sort=newest", image: "/categories/new-arrivals.webp" },
   { id: "circle-best", name: "Best Sellers", href: "/collections/sarees", image: "/categories/best-sellers.webp" },
@@ -191,12 +198,15 @@ if (trustIndex >= 0 && instagramIndex >= 0) {
             <CategoryTiles
               key={s.key}
               categories={[
-                ...defaultCategories.map((category) => ({
-                  id: category.id,
-                  name: category.name,
-                  href: `/collections/${category.slug}`,
-                  image: categoryImageOverrides[category.slug] ?? category.image,
-                })),
+                // Follows the navbar order (Fabrics, Plain Fabrics, Sarees, Dupatta).
+                ...[...defaultCategories]
+                  .sort((a, b) => circleNavRank(a.slug) - circleNavRank(b.slug))
+                  .map((category) => ({
+                    id: category.id,
+                    name: category.name,
+                    href: `/collections/${category.slug}`,
+                    image: categoryImageOverrides[category.slug] ?? category.image,
+                  })),
                 ...extraCategoryCircles,
                 { id: "circle-festive", name: "Festive Collection", href: festive?.href ?? "/collections/sarees", image: "/categories/festive.webp" },
               ]}

@@ -1593,14 +1593,8 @@ async function withAvailableImages(items: BarcodeProduct[]): Promise<BarcodeProd
         imageBase: env.NEXT_PUBLIC_IMAGE_BASE_URL,
         spacesHosts: env.ERP_IMAGE_SPACES_HOSTS,
       });
-      if (fallbacks.some(isExcluded)) {
-        return {
-          ...item,
-          image: undefined,
-          images: undefined,
-          erpAdditionalImages: item.erpAdditionalImages?.filter((image) => !isExcluded(image)),
-        };
-      }
+      // Only an excluded (e.g. receipt) photo exists: nothing customer-safe to show, so hide the product.
+      if (fallbacks.some(isExcluded)) return undefined;
       for (const source of fallbacks) {
         if ((await measureExternal(() => probeImage(source))) !== false) {
           availableImages.push(source);
@@ -1608,10 +1602,12 @@ async function withAvailableImages(items: BarcodeProduct[]): Promise<BarcodeProd
         }
       }
     }
+    // No loadable photo: the product is not shown on the website until it has one.
+    if (!availableImages.length) return undefined;
     return {
       ...item,
       image: availableImages[0],
-      images: availableImages.length ? availableImages : undefined,
+      images: availableImages,
       erpAdditionalImages: item.erpAdditionalImages?.filter((image) => availableImages.includes(image)),
     };
   });
@@ -1899,7 +1895,7 @@ export function getBarcodeImageSeries(group: StorefrontCategoryGroup) {
       });
       const items = (await withAvailableImages(await withProductWebOverrides(result.items)))
         .filter((item) => {
-          if (!item.image) return true;
+          if (!item.image) return false;
           const imageUrl = item.image.split("?")[0];
           if (seenImages.has(imageUrl)) return false;
           seenImages.add(imageUrl);
