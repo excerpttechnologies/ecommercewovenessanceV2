@@ -90,7 +90,7 @@ export function RelatedSearchProducts({
           {items.length === 1 ? "product" : "products"}
         </p>
       </div>
-      <ProductGrid items={items} cols={4} hideProductName />
+      <ProductGrid items={items} cols={4} />
     </section>
   );
 }

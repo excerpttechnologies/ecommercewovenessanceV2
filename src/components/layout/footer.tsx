@@ -13,6 +13,9 @@ const socialClass = "flex h-12 w-12 items-center justify-center rounded-full bor
 /** The five compliance pages are linked directly, so their CMS copies are skipped and each footer link appears once. */
 const LEGAL_SLUGS = new Set(["about", "about-us", "contact", "contact-us", "terms", "terms-and-conditions", "returns", "return-policy", "refunds", "refund-policy", "privacy", "privacy-policy", "shipping", "shipping-policy", "pricing", "faq"]);
 
+/** Additional customer phone number, shown in the footer only. */
+const SECOND_PHONE = "9986511500";
+
 export async function Footer() {
   const [settings, pages, categories] = await Promise.all([getSettings(), getFooterPages().catch(() => []), getCategoryTree().catch(() => [])]);
   const { address, phone, email, hours, instagram } = businessInfo(settings);
@@ -45,7 +48,11 @@ export async function Footer() {
             <p className="mt-6 max-w-sm text-[15px] leading-relaxed text-ink/75 max-md:font-semibold max-md:text-white">{settings.seo?.defaultDescription ?? "Handloom sarees and fabrics from Temple Fabrics, Bengaluru — woven with tradition, delivered anywhere."}</p>
             <address className="mt-6 space-y-3 text-sm not-italic text-ink/80 max-md:font-semibold max-md:text-white">
               <ContactRow Icon={MapPin}>{address}</ContactRow>
-              <ContactRow Icon={Phone}><a href={`tel:${e164(phone)}`} className="hover:text-maroon">{phone}</a></ContactRow>
+              <ContactRow Icon={Phone}>
+                <a href={`tel:${e164(phone)}`} className="hover:text-maroon">{phone}</a>
+                <span aria-hidden="true" className="mx-2 text-ink/40 max-md:text-white/60">|</span>
+                <a href={`tel:${e164(SECOND_PHONE)}`} className="hover:text-maroon">{SECOND_PHONE}</a>
+              </ContactRow>
               <ContactRow Icon={Mail}><a href={`mailto:${email}`} className="hover:text-maroon">{email}</a></ContactRow>
               <ContactRow Icon={Clock}>{hours}</ContactRow>
             </address>
