@@ -1104,7 +1104,7 @@ import { getProductViewCounts } from "@/lib/product-views";
 import { MIN_FABRIC_LENGTH } from "@/lib/barcode-quantity";
 import { buildGalleryImages } from "@/lib/product-gallery";
 import { ADD_ON_CATEGORIES, ADD_ON_CATEGORY_SLUGS, getAddOnGroupIds, type AddOnCategorySlug } from "@/lib/add-on-categories";
-import { cached } from "@/lib/cache";
+import { cached, cachedSWR } from "@/lib/cache";
 import { logPerfIfSlow, measureDb, measureExternal, withPerf } from "@/lib/perf";
 import { imageBelongsToBarcode } from "@/lib/order-image-resolver";
 import { isOwnProductImage } from "@/lib/image-matcher";
@@ -1405,6 +1405,8 @@ type ProductWebOverrides = {
 };
 
 const excludedImageRefsByProduct = new WeakMap<BarcodeProduct, ReadonlySet<string>>();
+/** Photos chosen by the website admin for a barcode: trusted as the product's own whatever their file name. */
+const adminImagesByProduct = new WeakMap<BarcodeProduct, ReadonlySet<string>>();
 
 /** Website-owned overrides (description + gallery) for the page's barcodes, keyed by SKU. */
 async function loadProductWebOverrides(items: BarcodeProduct[]): Promise<Map<string, ProductWebOverrides>> {
@@ -1471,6 +1473,7 @@ export async function withProductWebOverrides(items: BarcodeProduct[]) {
       ),
     };
     excludedImageRefsByProduct.set(resolved, excludedImageRefs);
+    adminImagesByProduct.set(resolved, new Set([meta?.galleryPrimaryImage, ...(meta?.extraImages ?? [])].filter((image): image is string => typeof image === "string" && Boolean(image.trim())).map((image) => image.trim())));
     return resolved;
   });
 }
@@ -1564,12 +1567,13 @@ export async function withEcommerceDetails(items: BarcodeProduct[]) {
 async function withAvailableImages(items: BarcodeProduct[]): Promise<BarcodeProduct[]> {
   const checked = await mapLimit(items, 8, async (item) => {
     const excludedImageRefs = excludedImageRefsByProduct.get(item) ?? new Set<string>();
+    const adminImages = adminImagesByProduct.get(item) ?? new Set<string>();
     const isExcluded = (source: string) => excludedImageRefs.has(productImageReferenceKey(source));
     const sources = [...new Set([
       ...(item.images ?? []),
       item.image,
       ...(item.erpAdditionalImages ?? []),
-    ].filter((source): source is string => typeof source === "string" && !isExcluded(source) && isOwnProductImage(source, item.barcode)))];
+    ].filter((source): source is string => typeof source === "string" && !isExcluded(source) && (adminImages.has(source) || isOwnProductImage(source, item.barcode))))];
     const availableImages: string[] = [];
     for (const source of sources) {
       if ((await measureExternal(() => probeImage(source))) !== false) availableImages.push(source);
@@ -1600,6 +1604,52 @@ async function withAvailableImages(items: BarcodeProduct[]): Promise<BarcodeProd
     };
   });
   return checked.flatMap((item) => item ? [item] : []);
+}
+
+/**
+ * Barcodes of one category that have no photo of their own (see isOwnProductImage), so the website
+ * hides them. They are excluded in the ERP query BEFORE paging, so every page stays full and the
+ * "Showing x of y" total is the same on every page. Photos change rarely: the list is kept for
+ * 10 minutes, then refreshed in the background (an upload shows up within about 10 minutes).
+ */
+const NO_PHOTO_TTL_MS = 10 * 60_000;
+const NO_PHOTO_STALE_MS = 60 * 60_000;
+const NO_PHOTO_PAGE = 96;
+
+async function computeNoPhotoBarcodes(labelIds: string[], excludedBarcodes: string[], minFabricLength?: number): Promise<string[]> {
+  const barcodeLabels = getBarcodeLabels();
+  const hidden: string[] = [];
+  for (let page = 1; ; page++) {
+    const result = await barcodeLabels.list({
+      labelIds,
+      excludedBarcodes,
+      availableOnly: true,
+      resolveImages: true,
+      ...(minFabricLength != null ? { minFabricLength } : {}),
+      page,
+      limit: NO_PHOTO_PAGE,
+    });
+    if (!result.items.length) break;
+    const shown = new Set(
+      (await withAvailableImages(await withProductWebOverrides(await withEcommerceDetails(result.items)))).map((item) => item.barcode),
+    );
+    for (const item of result.items) if (!shown.has(item.barcode)) hidden.push(item.barcode);
+    if (page >= result.pages) break;
+  }
+  return hidden;
+}
+
+/** Never throws: if the check fails the listing simply behaves as before (page-level filtering). */
+async function noPhotoBarcodes(group: StorefrontCategoryGroup, labelIds: string[], excludedBarcodes: string[], minFabricLength?: number): Promise<string[]> {
+  if (!labelIds.length) return [];
+  try {
+    return await cachedSWR(`erp:no-photo:${group}`, NO_PHOTO_TTL_MS, NO_PHOTO_STALE_MS, () =>
+      measureDb(() => computeNoPhotoBarcodes(labelIds, excludedBarcodes, minFabricLength)),
+    );
+  } catch (error) {
+    console.warn("[barcode-image-series] no-photo list failed:", redactMongoUri(String((error as Error)?.message ?? error)));
+    return [];
+  }
 }
 
 /**
@@ -1780,10 +1830,20 @@ async function loadBarcodeImageCatalog(group: StorefrontCategoryGroup, page: num
   const detailView = Boolean(barcode?.trim());
   // Category listings hide short fabric cuts; their product pages remain reachable.
   const minFabricLength = detailView ? undefined : minFabricLengthFor(group);
+  // Products without a photo of their own are removed here, before paging, so pages stay full.
+  const noPhoto = detailView
+    ? []
+    : await (async () => {
+        // Add-on groups and unfiltered views already use the whole category; filtered views need it separately.
+        const baseLabelIds = groupIds || !(hasClassifications || hasDynamic)
+          ? labelIds
+          : (await getBarcodeImageScopes(group as EcommerceCategoryGroup)).labelIds;
+        return noPhotoBarcodes(group, baseLabelIds, excludedBarcodes, minFabricLengthFor(group));
+      })();
   // Only labels currently available for purchase are part of the storefront catalog.
   const catalog = await measureDb(() => barcodeLabels.list({
     labelIds: searchByEcommerceCode ? ecommerceMatches : labelIds,
-    excludedBarcodes,
+    excludedBarcodes: noPhoto.length ? [...excludedBarcodes, ...noPhoto] : excludedBarcodes,
     availableOnly: true,
     resolveImages: true,
     ...listFilters,

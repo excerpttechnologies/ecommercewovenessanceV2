@@ -860,6 +860,17 @@ export class MongoProductRepository implements ProductRepository {
       loadProductImageExclusions(entries.map((entry) => entry.sku)),
       getImportedPrintDescriptions(entries.map((entry) => entry.sku)),
     ]);
+    // Photos chosen by the website admin are trusted as the product's own whatever their file name.
+    const adminImages = new Map<string, Set<string>>();
+    try {
+      const metas = await getProductMetaMap();
+      for (const entry of entries) {
+        const meta = metas.get(entry.sku);
+        if (meta) adminImages.set(entry.sku, new Set([...(meta.extraImages ?? [])].filter((image): image is string => typeof image === "string")));
+      }
+    } catch {
+      // best-effort
+    }
     let inactiveSet = new Set<string>();
     try {
       inactiveSet = new Set((await getInactiveBarcodes()).map((s) => s.trim().toUpperCase()));
@@ -875,7 +886,7 @@ export class MongoProductRepository implements ProductRepository {
         for (const img of sources) {
           if (!img || valid.includes(img) || isExcluded(img)) continue;
           // Strict: only this product's own photo, never another product's or a shared default.
-          if (!isOwnProductImage(img, entry.sku)) continue;
+          if (!adminImages.get(entry.sku)?.has(img) && !isOwnProductImage(img, entry.sku)) continue;
           const ok = await probeImage(img);
           if (ok !== false) valid.push(img);
         }
