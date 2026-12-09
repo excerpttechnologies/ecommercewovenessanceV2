@@ -37,6 +37,7 @@ import {
   minimumLengthForProductType,
   positiveBarcodeQuantityMatch,
 } from "@/lib/barcode-quantity";
+import { isOwnProductImage } from "@/lib/image-matcher";
 import type { AnyDoc } from "@/models/_util";
 import {
   FILTER_KEYS,
@@ -873,6 +874,8 @@ export class MongoProductRepository implements ProductRepository {
         const valid: string[] = [];
         for (const img of sources) {
           if (!img || valid.includes(img) || isExcluded(img)) continue;
+          // Strict: only this product's own photo, never another product's or a shared default.
+          if (!isOwnProductImage(img, entry.sku)) continue;
           const ok = await probeImage(img);
           if (ok !== false) valid.push(img);
         }

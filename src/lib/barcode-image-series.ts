@@ -1107,6 +1107,7 @@ import { ADD_ON_CATEGORIES, ADD_ON_CATEGORY_SLUGS, getAddOnGroupIds, type AddOnC
 import { cached } from "@/lib/cache";
 import { logPerfIfSlow, measureDb, measureExternal, withPerf } from "@/lib/perf";
 import { imageBelongsToBarcode } from "@/lib/order-image-resolver";
+import { isOwnProductImage } from "@/lib/image-matcher";
 import { normalizeBarcode, isBarcodeLike } from "@/lib/barcode-search";
 
 export type BarcodeSeriesGroup = "sarees" | "fabrics";
@@ -1535,22 +1536,10 @@ export async function withEcommerceDetails(items: BarcodeProduct[]) {
       .flatMap((value) => toImages(Array.isArray(value) ? value : [value]))
       .filter((candidate) => typeof candidate === "string" && imageBelongsToBarcode(candidate, item.barcode));
     const image = (await ownPhotoLoads(item.image)) ? undefined : ecommerceImage(fallbackCandidates);
-    // Real alternate views maintained on the ERP product. Empty across current ERP data, but this
-    // is the correct source once the merchandising team adds more photos.
-    // Also collect from raw.images[] when it is an array (some ERP versions use that field).
-    const primaryUrl = ecommerceImage(
-      [raw.image, raw.images, raw.imageUrl, raw.filePath]
-        .flatMap((value) => toImages(Array.isArray(value) ? value : [value])),
-    );
-    const additionalRefs = [
-      ...toImages(raw.additionalImages),
-      ...(Array.isArray(raw.images)
-        ? toImages(raw.images).filter(
-            (url) => url !== primaryUrl && url !== (raw.image as string | undefined),
-          )
-        : []),
-    ];
-    const additionalImages = ecommerceImages(additionalRefs);
+    // The ERP e-commerce product record covers many barcodes and its extra images are shared by all of
+    // them (different fabrics showed the same gallery), so they are NOT used as this barcode's extra
+    // views. A product shows its own photo plus any extra views uploaded for its barcode in the website
+    // admin (productWebMeta.extraImages).
     const ecommerce = {
       displayName: catalog.displayName,
       itemCode: catalog.ecommItemCode,
@@ -1567,7 +1556,6 @@ export async function withEcommerceDetails(items: BarcodeProduct[]) {
     return {
       ...item,
       ...(image ? { image } : {}),
-      ...(additionalImages.length ? { erpAdditionalImages: additionalImages } : {}),
       ...(hasEcommerceDetails ? { ecommerce } : {}),
     };
   });
@@ -1581,7 +1569,7 @@ async function withAvailableImages(items: BarcodeProduct[]): Promise<BarcodeProd
       ...(item.images ?? []),
       item.image,
       ...(item.erpAdditionalImages ?? []),
-    ].filter((source): source is string => typeof source === "string" && !isExcluded(source)))];
+    ].filter((source): source is string => typeof source === "string" && !isExcluded(source) && isOwnProductImage(source, item.barcode)))];
     const availableImages: string[] = [];
     for (const source of sources) {
       if ((await measureExternal(() => probeImage(source))) !== false) availableImages.push(source);
