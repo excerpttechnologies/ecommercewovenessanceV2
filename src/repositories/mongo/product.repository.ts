@@ -33,6 +33,7 @@ import { getProductViewCounts } from "@/lib/product-views";
 import {
   barcodeQuantity as readBarcodeQuantity,
   hasPositiveBarcodeQuantity,
+  MIN_PIECE_QUANTITY,
   minimumLengthForProductType,
   positiveBarcodeQuantityMatch,
 } from "@/lib/barcode-quantity";
@@ -397,7 +398,7 @@ export class MongoProductRepository implements ProductRepository {
         );
         const bQty = inStockLabels.reduce((sum, label) => sum + readBarcodeQuantity(label), 0);
         const minLength = minimumLengthForProductType(productCategory);
-        if (params.inStock && (bQty <= 0 || (minLength != null && bQty <= minLength))) {
+        if (params.inStock && (bQty < MIN_PIECE_QUANTITY || (minLength != null && bQty < minLength))) {
           return { items: [], total: 0, page: 1, limit, pages: 0 };
         }
         const firstLabel = inStockLabels[0] || exactBarcodeLabels[0];
@@ -502,7 +503,7 @@ export class MongoProductRepository implements ProductRepository {
           );
           const pQty = inStockP.reduce((sum, label) => sum + readBarcodeQuantity(label), 0);
           const minLength = minimumLengthForProductType(p.productType);
-          if (params.inStock && (pQty <= 0 || (minLength != null && pQty <= minLength))) continue;
+          if (params.inStock && (pQty < MIN_PIECE_QUANTITY || (minLength != null && pQty < minLength))) continue;
           const firstL = inStockP[0] || pLabels[0];
 
           const mrp = (firstL && Number(firstL[B.retailPrice])) || Number(p.barcodePriceOverride) || 0;
@@ -710,7 +711,7 @@ export class MongoProductRepository implements ProductRepository {
         const bLabels = labelsByBarcode.get(b) ?? [];
         const bQty = bLabels.reduce((sum, label) => sum + readBarcodeQuantity(label), 0);
         const minLength = minimumLengthForProductType(p.productType);
-        if (params.inStock && (bQty <= 0 || (minLength != null && bQty <= minLength))) continue;
+        if (params.inStock && (bQty < MIN_PIECE_QUANTITY || (minLength != null && bQty < minLength))) continue;
 
         const firstLabel = bLabels[0];
         const mrp = (firstLabel && Number(firstLabel[B.retailPrice])) || Number(p.barcodePriceOverride) || 0;
@@ -844,10 +845,15 @@ export class MongoProductRepository implements ProductRepository {
   private async finalizeCards<T extends ProductCard>(cards: T[]): Promise<T[]> {
     if (!cards.length) return cards;
     await this.applyProductWebMeta(cards);
-    return this.verifyVisibleWithImages(cards);
+    // Search / listing / related cards: a product with no loadable photo is not shown until it has one.
+    return this.verifyVisibleWithImages(cards, true);
   }
 
-  private async verifyVisibleWithImages<T extends { sku: string; images: string[]; printDescription?: string }>(entries: T[]): Promise<T[]> {
+  /**
+   * @param requireImage drop entries that end up with no loadable photo. Only the customer-facing
+   * card paths set it; cart, wishlist and shipping lookups (getBySkus) must keep every product.
+   */
+  private async verifyVisibleWithImages<T extends { sku: string; images: string[]; printDescription?: string }>(entries: T[], requireImage = false): Promise<T[]> {
     if (!entries.length) return entries;
     const [imageExclusions, importedDescriptions] = await Promise.all([
       loadProductImageExclusions(entries.map((entry) => entry.sku)),
@@ -881,6 +887,7 @@ export class MongoProductRepository implements ProductRepository {
         });
         if (!fallbacks.some(isExcluded)) validImages = await verify(fallbacks);
       }
+      if (requireImage && !validImages.length) return undefined;
       const updated = { ...entry, images: validImages };
       const printDescription = importedDescriptions.get(entry.sku.trim().toUpperCase());
       if (printDescription) updated.printDescription = printDescription;
@@ -1616,7 +1623,7 @@ export class MongoProductRepository implements ProductRepository {
     const docs = await M.find({
       $and: [
         ACTIVE_PRODUCT_QUERY,
-        { [P.stockQty]: { $gt: minLength ?? 0 } },
+        { [P.stockQty]: { $gte: minLength ?? MIN_PIECE_QUANTITY } },
         { [P.sku]: { $ne: product.sku } },
         { $or: or },
       ],
@@ -1821,7 +1828,7 @@ export class MongoProductRepository implements ProductRepository {
       const labels = labelsByBarcode.get(code) ?? [];
       const qty = labels.reduce((sum, label) => sum + readBarcodeQuantity(label), 0);
       const minLength = minimumLengthForProductType(candidate.ecom.productType);
-      if (qty <= 0 || (minLength != null && qty <= minLength)) continue;
+      if (qty < MIN_PIECE_QUANTITY || (minLength != null && qty < minLength)) continue;
 
       const firstLabel = labels[0];
       const p = candidate.ecom;

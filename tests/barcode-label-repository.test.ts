@@ -383,7 +383,7 @@ describe("barcode label series", () => {
 
     const match = aggregate.mock.calls[0][0][0].$match.$and;
     expect(match[0]).toEqual({ status: "IN_STOCK" });
-    expect(match[1].$expr.$gt[1]).toBe(0);
+    expect(match[1].$expr.$gte[1]).toBe(1);
 
   });
 

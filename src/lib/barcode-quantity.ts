@@ -1,6 +1,9 @@
 import { BARCODE_LABEL_FIELDS as B } from "@/lib/erp-mapping";
 
+/** Fabrics and Plain Fabrics (sold by the metre) are shown from this length up (metres). */
 export const MIN_FABRIC_LENGTH = 4.5;
+/** Everything else is shown only while at least one piece is left. */
+export const MIN_PIECE_QUANTITY = 1;
 
 export function minimumLengthForProductType(productType?: unknown): number | undefined {
   const normalized = typeof productType === "string" ? productType.trim().toUpperCase() : "";
@@ -19,7 +22,7 @@ export function barcodeQuantityExpression() {
 }
 
 export function positiveBarcodeQuantityMatch() {
-  return { $expr: { $gt: [barcodeQuantityExpression(), 0] } };
+  return { $expr: { $gte: [barcodeQuantityExpression(), MIN_PIECE_QUANTITY] } };
 }
 
 export function barcodeQuantity(label: Record<string, unknown>): number {
@@ -32,5 +35,5 @@ export function barcodeQuantity(label: Record<string, unknown>): number {
 }
 
 export function hasPositiveBarcodeQuantity(label: Record<string, unknown>): boolean {
-  return barcodeQuantity(label) > 0;
+  return barcodeQuantity(label) >= MIN_PIECE_QUANTITY;
 }

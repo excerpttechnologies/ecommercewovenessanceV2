@@ -625,7 +625,7 @@ import {
   toImages,
 } from "@/lib/erp-mapping";
 import { barcodeImageUrl, mapLimit, resolveRecordImage } from "@/lib/erp-images";
-import { barcodeQuantityExpression } from "@/lib/barcode-quantity";
+import { barcodeQuantityExpression, MIN_PIECE_QUANTITY } from "@/lib/barcode-quantity";
 import { env } from "@/lib/env";
 import { isNewArrivalSeriesCode, NEW_ARRIVAL_SERIES_REGEX } from "@/lib/new-arrivals";
 import { escapeRegex } from "@/lib/utils";
@@ -887,10 +887,10 @@ export function buildBarcodeMatch(params: BarcodeListParams): FilterQuery<AnyDoc
   if (params.inStockStatusOnly) and.push({ [B.status]: "IN_STOCK" });
   if (params.availableOnly) {
     and.push({ [B.status]: "IN_STOCK" });
-    and.push({ $expr: { $gt: [barcodeQuantityExpression(), 0] } });
+    and.push({ $expr: { $gte: [barcodeQuantityExpression(), MIN_PIECE_QUANTITY] } });
   }
   if (params.minFabricLength != null) {
-    and.push({ $expr: { $gt: [barcodeQuantityExpression(), params.minFabricLength] } });
+    and.push({ $expr: { $gte: [barcodeQuantityExpression(), params.minFabricLength] } });
   }
   if (params.seriesPrefix?.trim()) {
     and.push({
