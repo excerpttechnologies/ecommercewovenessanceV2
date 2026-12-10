@@ -57,7 +57,7 @@ export async function Listing({ title, description, banner, breadcrumbs, params,
         <Suspense><SortSelect /></Suspense>
       </div>
       {result.items.length ? (
-        <ProductGrid items={result.items} cols={4} priorityCount={4} hideProductName={Boolean(query)} />
+        <ProductGrid items={result.items} cols={4} priorityCount={4} />
       ) : (
         <Empty title={emptyTitle} text={emptyText} />
       )}

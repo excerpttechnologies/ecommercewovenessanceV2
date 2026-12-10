@@ -480,6 +480,7 @@ export default async function CollectionPage({ params, searchParams }: { params:
         </div>
       );
     }
+    facets = { ...facets, total: result.total };
     const first = result.items.length ? (result.page - 1) * ERP_PAGE_SIZE + 1 : 0;
     const last = result.items.length ? first + result.items.length - 1 : 0;
     const layout = firstParam(sp.view) === "list" ? "list" : "grid";

@@ -72,7 +72,11 @@ vi.mock("@/models/web/content.models", () => ({
   }),
 }));
 
-const { getBarcodeImageCatalog, getBarcodeImageSeries } = await import("@/lib/barcode-image-series");
+const {
+  getBarcodeImageCatalog,
+  getBarcodeImageFilterOptions,
+  getBarcodeImageSeries,
+} = await import("@/lib/barcode-image-series");
 
 function mockImageAvailability(availableUrlParts: string[] = []) {
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request) => {
@@ -260,14 +264,36 @@ describe("getBarcodeImageCatalog", () => {
   });
 
   it("exposes only the active ERP-configured classification filters", async () => {
-    const { getBarcodeImageFilterOptions } = await import("@/lib/barcode-image-series");
-
     const result = await getBarcodeImageFilterOptions("sarees");
 
     expect(result.configuredFilters).toEqual([{ key: "weave", label: "Weave", selectionMode: "multiple" }]);
     expect(result.weave).toEqual([{ value: "Brocade", label: "Brocade", count: 2 }]);
     expect(result.fabric).toBeUndefined();
     expect(getProductTypeClassifications).toHaveBeenCalledWith(["SAREES"], "business-1");
+  });
+
+  it("excludes no-photo products from category facet counts", async () => {
+    list.mockResolvedValue({
+      items: [{ id: "hidden-label", barcode: "8A0002" }],
+      total: 1,
+      page: 1,
+      limit: 96,
+      pages: 1,
+      skipped: 0,
+    });
+
+    await getBarcodeImageFilterOptions("sarees");
+
+    expect(facets).toHaveBeenCalledWith(expect.objectContaining({
+      labelIds: ["category-label"],
+      excludedBarcodes: ["8A0002"],
+      availableOnly: true,
+    }));
+    expect(getProductTypeSubgroups).toHaveBeenCalledWith(
+      ["SAREES"],
+      "business-1",
+      expect.objectContaining({ excludedBarcodes: ["8A0002"] }),
+    );
   });
 
   it("ignores URL selections for filters not enabled on that ERP Product Type", async () => {

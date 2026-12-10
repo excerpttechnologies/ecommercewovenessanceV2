@@ -358,7 +358,7 @@ case "instagram": {
       {
         src: image,
         href: `/products/${slug}`,
-        alt: product.name,
+        alt: `Code ${product.sku}`,
       },
     ];
   });

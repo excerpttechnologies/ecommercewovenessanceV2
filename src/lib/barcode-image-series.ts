@@ -1888,21 +1888,31 @@ export function getBarcodeImageFilterOptions(group: StorefrontCategoryGroup) {
     if (!labelIds.length) {
       return { status: [], group: [], business: [], uomType: [], subgroup: [], weave: [], fabric: [], craft: [], occasion: [], color: [], total: 0 };
     }
-    const facets = await measureDb(() => getBarcodeLabels().facets({ labelIds, excludedBarcodes, availableOnly: true }));
+    const minFabricLength = minFabricLengthFor(group);
+    const noPhoto = await noPhotoBarcodes(group, labelIds, excludedBarcodes, minFabricLength);
+    const eligibleExcludedBarcodes = [...new Set([...excludedBarcodes, ...noPhoto])];
+    const facets = await measureDb(() => getBarcodeLabels().facets({
+      labelIds,
+      excludedBarcodes: eligibleExcludedBarcodes,
+      availableOnly: true,
+      ...(minFabricLength != null ? { minFabricLength } : {}),
+    }));
     return { ...facets, subgroup: [], weave: [], fabric: [], craft: [], occasion: [], color: [] };
   }
   const [scopes, excludedBarcodes] = await Promise.all([getBarcodeImageScopes(group as EcommerceCategoryGroup), inactiveBarcodes()]);
   if (!scopes.labelIds.length) return { status: [], group: [], business: [], uomType: [], subgroup: [], weave: [], fabric: [], craft: [], occasion: [], color: [], total: 0 };
   const minFabricLength = minFabricLengthFor(group);
+  const noPhoto = await noPhotoBarcodes(group, scopes.labelIds, excludedBarcodes, minFabricLength);
+  const eligibleExcludedBarcodes = [...new Set([...excludedBarcodes, ...noPhoto])];
   const [facets, subgroup, classifications] = await Promise.all([
     measureDb(() => getBarcodeLabels().facets({
       ...scopes,
-      excludedBarcodes,
+      excludedBarcodes: eligibleExcludedBarcodes,
       availableOnly: true,
       ...(minFabricLength != null ? { minFabricLength } : {}),
     })),
     measureDb(() => getBarcodeLabels().getProductTypeSubgroups(scopes.productTypes, scopes.businessId, {
-      excludedBarcodes,
+      excludedBarcodes: eligibleExcludedBarcodes,
       ...(minFabricLength != null ? { minFabricLength } : {}),
     })),
     getStorefrontClassificationFacets(group),

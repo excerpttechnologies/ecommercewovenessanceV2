@@ -41,7 +41,7 @@ export async function generateMetadata({ params, searchParams }: ProductPageProp
     if (query.comingSoon === "1" && comingSoonCode) return { title: `Code ${comingSoonCode} — Coming Soon`, robots: { index: false, follow: true } };
     return {};
   }
-  const title = p.web?.seoTitle ?? `Code ${p.sku}`;
+  const title = `Code ${p.sku}`;
   const description = p.web?.seoDescription ?? p.description.slice(0, 160);
   const images = p.images.map((src) => publicImage(src)).filter((src): src is string => Boolean(src)).slice(0, 1);
   return {
@@ -86,6 +86,15 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
   const displayCategoryName = category ? formatCategoryDisplayName(category.name) : "";
   const printDescription = toUpperCaseDescription(product.printDescription?.trim()) || undefined;
   const productDescription = product.description?.trim();
+  const internalName = product.name.trim().toUpperCase();
+  const cardTitle = product.web?.cardTitle?.trim().toUpperCase();
+  const publicDescription =
+    productDescription
+    && productDescription.toUpperCase() !== printDescription
+    && productDescription.toUpperCase() !== internalName
+    && productDescription.toUpperCase() !== cardTitle
+      ? productDescription
+      : undefined;
 
   // Only fields the product actually carries reach the overview tab.
   const overview: ProductOverviewRow[] = [
@@ -154,7 +163,7 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
             <Price amount={product.pricing.sellingPrice} mrp={product.pricing.mrp} size="lg" />
             <p className="mt-1 text-xs text-muted">Inclusive of {product.pricing.gstPercent}% GST · Free shipping above ₹{(settings.commerce?.freeShippingAbove ?? 4999).toLocaleString("en-IN")}</p>
           </div>
-          {productDescription && productDescription.toUpperCase() !== printDescription && <p className="mt-5 text-sm leading-relaxed text-ink/85">{productDescription}</p>}
+          {publicDescription && <p className="mt-5 text-sm leading-relaxed text-ink/85">{publicDescription}</p>}
           <div className="mt-6">
             <AddToCart product={product} whatsapp={settings.whatsappNumber} siteUrl={env.NEXT_PUBLIC_SITE_URL} />
           </div>

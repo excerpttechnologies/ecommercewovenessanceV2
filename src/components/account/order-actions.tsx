@@ -19,8 +19,8 @@ export function GiftReceiptButton({ orderNo, items }: { orderNo: string; items: 
   const [done, setDone] = useState(false);
 
   async function share() {
-    // Gift receipt = order number + item names, no prices
-    const text = `Gift receipt\nOrder: ${orderNo}\n${items.map((n) => `• ${n}`).join("\n")}`;
+    // Gift receipt = order number + product codes, no prices
+    const text = `Gift receipt\nOrder: ${orderNo}\n${items.map((code) => `• ${code}`).join("\n")}`;
     try {
       if (navigator.share) await navigator.share({ title: "Gift receipt", text });
       else {
