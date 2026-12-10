@@ -1814,6 +1814,8 @@ export class MongoProductRepository implements ProductRepository {
                 [B.offerPrice]: 1,
                 [B.uom]: 1,
                 [B.uomType]: 1,
+                // the card's description line, same source as the main search result
+                [B.printDescription]: 1,
                 imageUrl: 1,
                 image: 1,
                 filePath: 1,
@@ -1878,6 +1880,8 @@ export class MongoProductRepository implements ProductRepository {
           status: qty <= 0 ? "out_of_stock" : qty <= 3 ? "low_stock" : "in_stock",
         },
         images: primaryImage ? [primaryImage] : [],
+        // Admin overrides and imported descriptions still replace this in finalizeCards.
+        printDescription: labels.map((label) => String(label[B.printDescription] ?? "").trim()).find(Boolean) || undefined,
         source: "erp",
         isNewArrival: isNewArrivalSeriesCode(candidate.rawBarcode),
       });
