@@ -419,3 +419,15 @@ h4 {
 .prose-we a {
   @apply text-maroon underline underline-offset-4;
 }
+
+/* Golden offer popup: shine sweep */
+@keyframes we-sweep {
+  0% { transform: translateX(-160%) skewX(-20deg); }
+  55%, 100% { transform: translateX(420%) skewX(-20deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .we-anim { animation: none !important; }
+}
+
+
