@@ -379,6 +379,34 @@ describe("getBarcodeImageCatalog", () => {
     expect(result.items.map((item) => item.barcode)).toEqual(["4A1175"]);
   });
 
+  it("retries add-on category lookup across businesses when scoped business returns no labels", async () => {
+    mockImageAvailability(["10A1649.jpg"]);
+    getLabelIdsForProductGroups.mockResolvedValue([]);
+    productTypeDocs = [{
+      value: "SAREES",
+      ecommerceSlug: "sarees",
+      businessId: "business-1",
+      filterConfig: [{ key: "byWeave", displayLabel: "Weave" }],
+    }];
+    getLabelIdsForProductTypes
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce(["other-business-label"]);
+    list.mockResolvedValue({
+      items: [{ id: "other-business-label", barcode: "10A1649", itemId: "item-pc", businessId: "business-2", image: "https://erp.wovenessence.in/images/10A/10A1649.jpg" }],
+      total: 1,
+      page: 1,
+      limit: 48,
+      pages: 1,
+      skipped: 0,
+    });
+
+    const result = await getBarcodeImageCatalog("ready-bits", 1);
+
+    expect(getLabelIdsForProductTypes).toHaveBeenNthCalledWith(1, ["READY BITS", "PRE-CUT FABRICS"], undefined, undefined, undefined, "business-1");
+    expect(getLabelIdsForProductTypes).toHaveBeenNthCalledWith(2, ["READY BITS", "PRE-CUT FABRICS"]);
+    expect(result.items.map((item) => item.barcode)).toEqual(["10A1649"]);
+  });
+
   it("keeps each barcode's own photo when several barcodes share one ERP e-commerce product", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([0xff]), { status: 206, headers: { "content-type": "image/jpeg" } })));
     const label = (barcode: string) => ({

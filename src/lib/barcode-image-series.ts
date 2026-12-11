@@ -1348,7 +1348,7 @@ async function getAddOnLabelIds(
       measureDb(() => getBarcodeLabels().getLabelIdsForProductGroups([...groupIds])),
       getStorefrontFilterConfig(group),
     ]);
-    const productTypeLabelIds = config.productTypes.length
+    let productTypeLabelIds = config.productTypes.length
       ? await measureDb(() => getBarcodeLabels().getLabelIdsForProductTypes(
           config.productTypes,
           undefined,
@@ -1357,6 +1357,13 @@ async function getAddOnLabelIds(
           config.businessId,
         ))
       : [];
+    // Add-on categories (e.g. Pre-cut Fabrics) can be published under a different ERP businessId than the
+    // main storefront filter config; retry across businesses when the scoped lookup yields nothing.
+    if (!productTypeLabelIds.length && config.businessId && config.productTypes.length) {
+      productTypeLabelIds = await measureDb(() => getBarcodeLabels().getLabelIdsForProductTypes(
+        config.productTypes,
+      ));
+    }
     return [...new Set([...groupLabelIds, ...productTypeLabelIds])];
   });
 }

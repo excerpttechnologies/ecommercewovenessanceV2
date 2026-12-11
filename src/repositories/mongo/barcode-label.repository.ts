@@ -1365,10 +1365,15 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
     }
     const ids = new Set<string>();
     for (const { codes: productCodes, businessId, itemId } of references) {
-      if (!itemId) continue;
       for (const code of productCodes) {
-        const candidates = (byCode.get(code.toUpperCase()) ?? [])
-          .filter((label) => String(label[B.itemId] ?? "") === itemId);
+        const allForCode = byCode.get(code.toUpperCase()) ?? [];
+        if (!allForCode.length) continue;
+        // Prefer labels linked to the same ERP item; fall back to matching labels for that barcode
+        // when itemId is absent or no label carries the e-commerce record's itemId (e.g. cut pieces).
+        const itemMatched = itemId
+          ? allForCode.filter((label) => String(label[B.itemId] ?? "") === itemId)
+          : [];
+        const candidates = itemMatched.length ? itemMatched : allForCode;
         const own = businessId
           ? candidates.filter((label) => String(label[B.businessId] ?? "") === businessId || String(label.currentBusinessId ?? "") === businessId)
           : [];

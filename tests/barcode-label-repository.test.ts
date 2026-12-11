@@ -271,6 +271,25 @@ describe("barcode label series", () => {
     );
   });
 
+  it("falls back to barcode matches when an e-commerce product has no matching label itemId", async () => {
+    const ecommerceFind = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        { itemId: "item-precut", businessId: "business-1", publishedBarcodes: ["10A1649"] },
+        { businessId: "business-1", publishedBarcodes: ["4A1175"] },
+      ]),
+    });
+    const labelFind = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        { _id: "label-10a", barcodeNo: "10A1649", itemId: "item-fabric", businessId: "business-1" },
+        { _id: "label-4a", barcodeNo: "4A1175", itemId: "item-fabric", businessId: "business-1" },
+      ]),
+    });
+    const collection = vi.fn((name: string) => ({ find: name === "ecommerceproduct" ? ecommerceFind : labelFind }));
+    const repository = new MongoBarcodeLabelRepository(async () => ({ db: { collection } }) as never);
+
+    await expect(repository.getLabelIdsForProductTypes(["PRE-CUT FABRICS"])).resolves.toEqual(["label-10a", "label-4a"]);
+  });
+
   it("loads current ERP e-commerce classification values for category filters", async () => {
     const weaveId = "64a000000000000000000001";
     const ecommerceFind = vi.fn().mockReturnValue({
