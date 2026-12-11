@@ -34,7 +34,7 @@
 
 
 import Image from "next/image";
-import { isRemoteImageSource } from "@/lib/utils";
+import { cn, isRemoteImageSource } from "@/lib/utils";
 import Link from "next/link";
 import type { SiteSettings } from "@/repositories/web/site.repository";
 
@@ -52,7 +52,16 @@ export function Logo({ settings, height = 56, href = "/", className }: LogoProps
   const src = "/logo-woven-essence.png"; // transparent-background wordmark (898×151)
   const alt = `${settings.storeName ?? "Woven Essence"} by ${settings.legalName ?? "Temple Fabrics"}`;
   const inner = src ? (
-    <Image src={src} alt={alt} width={Math.round(height * (898 / 151))} height={height} priority unoptimized={isRemoteImageSource(src)} style={{ height, width: "auto" }} />
+    <Image
+      src={src}
+      alt={alt}
+      width={Math.round(height * (898 / 151))}
+      height={height}
+      priority
+      unoptimized={isRemoteImageSource(src)}
+      style={{ maxHeight: height, maxWidth: "100%", height: "auto", width: "auto" }}
+      className="object-contain object-left"
+    />
   ) : (
     <span className="font-heading text-2xl tracking-wide text-olive">
       {settings.storeName}
@@ -60,7 +69,7 @@ export function Logo({ settings, height = 56, href = "/", className }: LogoProps
     </span>
   );
   return (
-    <Link href={href} aria-label={alt} className={className}>
+    <Link href={href} aria-label={alt} className={cn("inline-flex max-w-full items-center", className)}>
       {inner}
     </Link>
   );

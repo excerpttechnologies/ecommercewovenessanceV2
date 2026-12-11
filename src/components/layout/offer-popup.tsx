@@ -137,7 +137,7 @@ export function OfferPopup() {
               </button>
 
               <Link
-                href="/new-arrivals"
+                href="/"
                 onClick={close}
                 className="relative mt-3 flex h-12 w-full items-center justify-center gap-2 overflow-hidden rounded-full border-2 border-[#f1c24f] text-lg font-semibold text-white shadow-[0_10px_22px_-10px_rgba(92,51,4,0.9)] transition hover:brightness-110"
                 style={{ backgroundImage: GOLD_BTN }}

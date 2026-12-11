@@ -15,7 +15,7 @@ export function AccentTitle({ title }: { title: string }) {
 }
 
 /** Centred section title with a small pink lotus between two rules: "Shop by occasion", "From our customers"… */
-export function OrnateHeading({ title, subtitle, className }: { title: string; subtitle?: React.ReactNode; className?: string }) {
+export function OrnateHeading({ title, subtitle, titleAfter, className }: { title: string; subtitle?: React.ReactNode; titleAfter?: React.ReactNode; className?: string }) {
   return (
     <div className={cn("mb-8 text-center", className)}>
       <div className="flex items-center justify-center gap-3 text-maroon" aria-hidden>
@@ -29,7 +29,10 @@ export function OrnateHeading({ title, subtitle, className }: { title: string; s
         </svg>
         <span className="h-px w-16 bg-maroon/40 sm:w-24" />
       </div>
-      <h2 className="mt-2 font-display text-4xl font-medium tracking-tight text-olive sm:text-5xl"><AccentTitle title={title} /></h2>
+      <h2 className="mt-2 flex items-center justify-center gap-2.5 font-display text-4xl font-medium tracking-tight text-olive sm:gap-3 sm:text-5xl">
+        <span><AccentTitle title={title} /></span>
+        {titleAfter}
+      </h2>
       {subtitle && <p className="mx-auto mt-3 max-w-xl text-[15px] text-muted">{subtitle}</p>}
     </div>
   );

@@ -25,16 +25,34 @@ type Neighbour = { href: string; name: string } | null;
 const ATTR_ICONS: Record<string, React.ComponentType<{ className?: string }>> = { weave: Grid3x3, fabric: Layers, craft: Brush, occasion: Tag, color: Palette };
 const ATTR_LABELS: Record<string, string> = { weave: "Weave", fabric: "Fabric", craft: "Craft", occasion: "Occasion", color: "Colour" };
 
-export function BarcodeProductDetail({ item, categoryTitle, categoryHref, previous, next, freeShippingAbove, codEnabled, customerCare, shippingReturns }: {
+export function BarcodeProductDetail({
+  item,
+  categoryTitle,
+  categoryHref,
+  previous = null,
+  next = null,
+  freeShippingAbove,
+  codEnabled,
+  customerCare,
+  shippingReturns,
+  badge,
+  overview: overviewOverride,
+  careInstructions,
+  silkMark = null,
+}: {
   item: BarcodeProduct;
   categoryTitle: string;
   categoryHref: string;
-  previous: Neighbour;
-  next: Neighbour;
+  previous?: Neighbour;
+  next?: Neighbour;
   freeShippingAbove?: number | null;
   codEnabled: boolean;
   customerCare: CustomerCareInfo;
   shippingReturns: ShippingReturnsInfo;
+  badge?: string;
+  overview?: ProductOverviewRow[];
+  careInstructions?: string | null;
+  silkMark?: { certified: boolean; number?: string } | null;
 }) {
   const router = useRouter();
   const { add } = useCart();
@@ -130,6 +148,7 @@ export function BarcodeProductDetail({ item, categoryTitle, categoryHref, previo
           <ImageGallery
             images={gallery}
             alt={codeLabel}
+            badge={badge}
             discount={discount}
             mainAspectClassName="aspect-[4/3] sm:aspect-[5/4]"
           />
@@ -252,10 +271,11 @@ export function BarcodeProductDetail({ item, categoryTitle, categoryHref, previo
           </ul>
           <ProductInformationTabs
             productName={codeLabel}
-            overview={overview}
+            overview={overviewOverride ?? overview}
             description={printDescription}
             material={item.ecommerce?.attributes?.fabric}
-            silkMark={null}
+            careInstructions={careInstructions}
+            silkMark={silkMark}
             shipping={shippingReturns}
             customerCare={customerCare}
             deliveryCheck={

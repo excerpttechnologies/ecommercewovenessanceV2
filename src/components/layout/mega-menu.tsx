@@ -212,6 +212,7 @@ export function MegaMenu({
         {/* Promotional card */}
         <Link
           href={promo.href}
+          data-nav-label={promo.title}
           onClick={onNavigate}
           className="group/promo relative hidden w-[220px] shrink-0 flex-col justify-center overflow-hidden rounded-xl bg-[linear-gradient(135deg,#fde4ee_0%,#fbd3e2_100%)] px-5 py-4 xl:flex"
         >

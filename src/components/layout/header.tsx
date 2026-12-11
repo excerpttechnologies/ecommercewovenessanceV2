@@ -100,7 +100,7 @@ export async function Header({
           <Logo
             settings={settings}
             height={46}
-            className="block ml-5 sm:ml-4 bg-transparent"
+            className="min-w-0 max-w-full bg-transparent sm:ml-2 lg:ml-4"
           />
         }
         whatsapp={settings.whatsappNumber ?? ""}

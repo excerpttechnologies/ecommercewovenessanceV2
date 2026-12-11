@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { Award, Truck, ShieldCheck, RotateCcw, Star, Mail, Phone, CircleHelp, ArrowRight, ChevronRight, Clock, MapPin } from "lucide-react";
+import { Award, Truck, ShieldCheck, RotateCcw, Star, Mail, Phone, CircleHelp, ArrowRight, ChevronRight, Clock, MapPin, Instagram } from "lucide-react";
 import type { BarcodeProduct, CategoryNode, ProductCard } from "@/domain/types";
 import type { BannerDoc, TestimonialDoc } from "@/models/web/content.models";
 import type { SiteSettings } from "@/repositories/web/site.repository";
@@ -263,6 +263,14 @@ export function InstagramStrip({
       <Wrap className="pb-6 pt-12">
         <OrnateHeading
           title="On Instagram"
+          titleAfter={
+            <span
+              aria-hidden="true"
+              className="inline-flex h-7 w-7 shrink-0 translate-y-1 items-center justify-center rounded-lg bg-gradient-to-tr from-[#f09433] via-[#dc2743] to-[#bc1888] text-white shadow-[0_6px_14px_-6px_rgba(220,39,67,0.65)] sm:h-8 sm:w-8 sm:translate-y-1.5"
+            >
+              <Instagram className="h-4 w-4 sm:h-[18px] sm:w-[18px]" strokeWidth={2} />
+            </span>
+          }
           subtitle={
             handle ? (
               <>

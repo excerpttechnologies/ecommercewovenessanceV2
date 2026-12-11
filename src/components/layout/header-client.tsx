@@ -859,7 +859,7 @@
 //                 buttonClassName={iconBtn()}
 //               />
 
-//               <CartWishlistActions />
+//               <CartWishlistActions loadingWishlist={navigatingTo === "wishlist"} />
 //             </div>
 //           </div>
 //         </div>
@@ -1357,6 +1357,7 @@ import {
   Home,
   IndianRupee,
   Heart,
+  Loader2,
   MapPin,
   Menu,
   Package,
@@ -1371,6 +1372,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { CURRENCY_OPTIONS, normalizeCurrencyCode } from "@/lib/currency";
 import { cn } from "@/lib/utils";
@@ -1505,6 +1507,9 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
   const [active, setActive] = useState<string | null>(null);
   const [scrolled, setScrolled] = useState(false);
   const [query, setQuery] = useState("");
+  const [navigatingState, setNavigatingState] = useState<{ key: string; label: string } | null>(null);
+  const navigatingTo = navigatingState?.key ?? null;
+  const navigating = navigatingState !== null;
 
   const lastPointer = useRef<string>("mouse");
   const navRef = useRef<HTMLElement>(null);
@@ -1532,9 +1537,16 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
   useEffect(() => {
     setActive(null);
     ui.setMenuOpen(false);
+    setNavigatingState(null);
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, search]);
+
+  useEffect(() => {
+    if (!navigatingState) return;
+    const timer = setTimeout(() => setNavigatingState(null), 12_000);
+    return () => clearTimeout(timer);
+  }, [navigatingState]);
 
   // Detect mouse, keyboard and touch interactions.
   useEffect(() => {
@@ -1586,6 +1598,54 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
 
   const close = () => setActive(null);
 
+  const beginNavigation = (href: string, targetKey: string, label: string) => {
+    if (!href.startsWith("/") || typeof window === "undefined") return;
+    const target = new URL(href, window.location.origin);
+    const current = `${window.location.pathname}${window.location.search}`;
+    const next = `${target.pathname}${target.search}`;
+    if (next === current) return;
+    setNavigatingState({ key: targetKey, label });
+  };
+
+  const destinationLabel = (anchor: HTMLAnchorElement, href: string, targetKey: string) => {
+    if (targetKey === "logo" || targetKey === "home" || href === "/") return "Home";
+    const explicit = anchor.dataset.navLabel?.trim();
+    if (explicit) return explicit;
+    const aria = anchor.getAttribute("aria-label")?.trim();
+    if (aria) return aria;
+    const title = anchor.getAttribute("title")?.trim();
+    if (title) return title;
+    const text = anchor.textContent?.trim();
+    if (text) return text;
+    return "page";
+  };
+
+  const onLinkClick = (event: React.MouseEvent<HTMLElement>) => {
+    if (
+      event.button !== 0 ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    ) {
+      return;
+    }
+    const anchor = (event.target as HTMLElement).closest("a");
+    if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download")) return;
+    // First tap on a touch screen opens the category dropdown instead of navigating.
+    if (
+      isTouch() &&
+      anchor.getAttribute("aria-haspopup") === "true" &&
+      anchor.getAttribute("aria-expanded") !== "true"
+    ) {
+      return;
+    }
+    const href = anchor.getAttribute("href");
+    if (!href || !href.startsWith("/")) return;
+    const targetKey = anchor.dataset.navId ?? (anchor.closest("[data-nav-logo]") ? "logo" : "nav");
+    beginNavigation(href, targetKey, destinationLabel(anchor, href, targetKey));
+  };
+
   const isTouch = () =>
     lastPointer.current === "touch" || lastPointer.current === "pen";
 
@@ -1602,6 +1662,7 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
       content: (
         <Link
           href="/new-arrivals"
+          data-nav-label="New Arrivals"
           className="flex items-center gap-2 font-semibold text-white hover:opacity-90"
         >
           Welcome Offer: Flat 10% OFF on your first order &bull; Code
@@ -1672,10 +1733,13 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
 
   return (
     <>
-      <AnnouncementBar items={barItems} />
+      <div onClickCapture={onLinkClick}>
+        <AnnouncementBar items={barItems} />
+      </div>
 
       {/* Main header */}
       <header
+        onClickCapture={onLinkClick}
         className={cn(
           "sticky z-50 bg-white transition-shadow duration-300",
           scrolled
@@ -1694,7 +1758,7 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
             )}
           >
             {/* Logo and mobile menu */}
-            <div className="flex flex-1 items-center gap-3 md:basis-0">
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3 md:basis-0">
               <button
                 className={iconBtn("lg:hidden")}
                 aria-label="Menu"
@@ -1704,14 +1768,18 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
               </button>
 
               <div
+                data-nav-logo="true"
                 className={cn(
-                  "shrink-0 origin-left transition-transform duration-300",
+                  "flex min-w-0 max-w-full origin-left items-center gap-2 transition-transform duration-300",
                   scrolled
                     ? "scale-[0.85] md:scale-[0.8]"
                     : "scale-100 md:scale-100",
                 )}
               >
                 {logo}
+                {navigatingTo === "logo" && (
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin text-maroon" aria-hidden="true" />
+                )}
               </div>
             </div>
 
@@ -1725,7 +1793,9 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
                 const q = query.trim();
 
                 if (q) {
-                  router.push(`/search?q=${encodeURIComponent(q)}`);
+                  const href = `/search?q=${encodeURIComponent(q)}`;
+                  beginNavigation(href, "search", `Search "${q}"`);
+                  router.push(href);
                 }
               }}
             >
@@ -1780,7 +1850,7 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
                 buttonClassName={iconBtn()}
               />
 
-              <CartWishlistActions />
+              <CartWishlistActions loadingWishlist={navigatingTo === "wishlist"} />
             </div>
           </div>
         </div>
@@ -1821,6 +1891,7 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
                   label="Home"
                   isHome
                   current={pathname === "/"}
+                  loading={navigatingTo === "home"}
                 />
               </li>
             )}
@@ -1848,6 +1919,7 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
                     hasChildren={hasChildren}
                     current={currentId === item.id}
                     open={active === item.id}
+                    loading={navigatingTo === item.id}
                     onClick={(e) => {
                       if (hasChildren && isTouch() && active !== item.id) {
                         e.preventDefault();
@@ -1871,7 +1943,37 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
             })}
           </ul>
         </nav>
+
+        {navigating && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 overflow-hidden bg-maroon/15"
+          >
+            <div className="we-anim h-full w-1/3 animate-[we-sweep_1.1s_ease-in-out_infinite] bg-gradient-to-r from-maroon via-gold to-maroon" />
+          </div>
+        )}
       </header>
+
+      {navigating &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed inset-0 z-[95] flex items-center justify-center bg-ivory/75 px-4 backdrop-blur-[2px]"
+          >
+            <div className="flex flex-col items-center gap-3 rounded-2xl border border-maroon/15 bg-white px-8 py-6 text-center shadow-[0_20px_50px_-15px_rgba(122,18,56,0.35)]">
+              <span
+                aria-hidden="true"
+                className="h-11 w-11 animate-spin rounded-full border-4 border-line border-t-maroon"
+              />
+              <p className="text-sm font-semibold text-olive">
+                Loading {navigatingState.label}…
+              </p>
+            </div>
+          </div>,
+          document.body,
+        )}
 
       {/* Mobile navigation drawer */}
       <div
@@ -1913,6 +2015,7 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
 
           <div
             className="flex-1 overflow-y-auto px-4 py-2"
+            onClickCapture={onLinkClick}
             onClick={(e) => {
               if ((e.target as HTMLElement).closest("a")) {
                 ui.setMenuOpen(false);
@@ -1994,6 +2097,7 @@ function NavLink({
   hasChildren,
   current,
   open,
+  loading,
   onClick,
 }: {
   id: string;
@@ -2004,12 +2108,14 @@ function NavLink({
   hasChildren?: boolean;
   current?: boolean;
   open?: boolean;
+  loading?: boolean;
   onClick?: (e: React.MouseEvent<HTMLAnchorElement>) => void;
 }) {
   return (
     <Link
       href={href}
       data-nav-id={id}
+      data-nav-label={isHome ? "Home" : displayLabel(label)}
       onClick={onClick}
       aria-label={isHome ? "Home" : undefined}
       title={isHome ? "Home" : undefined}
@@ -2025,9 +2131,13 @@ function NavLink({
         open && "bg-maroon/[0.08]",
       )}
     >
-      {isHome && <Home className="h-4 w-4" aria-hidden="true" />}
+      {isHome && (loading ? <Loader2 className="h-4 w-4 animate-spin text-maroon" aria-hidden="true" /> : <Home className="h-4 w-4" aria-hidden="true" />)}
 
       {!isHome && displayLabel(label)}
+
+      {!isHome && loading && (
+        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-maroon" aria-hidden="true" />
+      )}
 
       {badge && (
         <span className="ml-1.5 rounded-full bg-maroon px-2 py-0.5 text-[10px] font-semibold text-white">
@@ -2056,7 +2166,7 @@ function iconBtn(extra?: string) {
 }
 
 /** Cart and wishlist actions. */
-function CartWishlistActions() {
+function CartWishlistActions({ loadingWishlist }: { loadingWishlist?: boolean }) {
   const { cart } = useCart();
   const { skus } = useWishlist();
 
@@ -2069,10 +2179,16 @@ function CartWishlistActions() {
     <>
       <Link
         href="/wishlist"
+        data-nav-id="wishlist"
+        data-nav-label="Wishlist"
         className={iconBtn("relative")}
         aria-label={`Wishlist${skus.length ? `, ${skus.length} items` : ""}`}
       >
-        <Heart className="h-5 w-5" strokeWidth={1.75} />
+        {loadingWishlist ? (
+          <Loader2 className="h-5 w-5 animate-spin text-maroon" aria-hidden="true" />
+        ) : (
+          <Heart className="h-5 w-5" strokeWidth={1.75} />
+        )}
 
         {skus.length > 0 && <Count n={skus.length} />}
       </Link>

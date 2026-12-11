@@ -2,26 +2,21 @@ import type { Metadata } from "next";
 
 export const revalidate = 60;
 import { notFound } from "next/navigation";
-import { env } from "@/lib/env";
+import type { BarcodeProduct } from "@/domain/types";
 import { getMasterData } from "@/repositories";
 import { getSettings } from "@/lib/site-data";
 import { applyHeldStock } from "@/lib/cart-server";
 import { Breadcrumbs } from "@/components/ui/breadcrumbs";
-import { Badge } from "@/components/ui/badge";
-import { Price } from "@/components/ui/price";
-import { AddToCart } from "@/components/product/add-to-cart";
-import { Gallery } from "@/components/product/gallery";
-import { PincodeCheck } from "@/components/product/pincode-check";
+import { BarcodeProductDetail } from "@/components/product/barcode-product-detail";
 import { ProductRail } from "@/components/product/product-rail";
 import { Reviews } from "@/components/product/reviews";
-import { ProductInformationTabs, type ProductOverviewRow } from "@/components/product/info-tabs";
+import type { ProductOverviewRow } from "@/components/product/info-tabs";
 import { COUNTRY_OF_ORIGIN, customerCareFrom, shippingReturnsFrom } from "@/lib/product-info";
 import { SectionHeading } from "@/components/ui/section-heading";
 import { slugify, toUpperCaseDescription } from "@/lib/utils";
 import { formatCategoryDisplayName } from "@/lib/add-on-categories";
 import { JsonLd } from "@/components/seo/json-ld";
 import { OG_DEFAULTS, absoluteUrl, breadcrumbJsonLd, publicImage } from "@/lib/seo";
-import { isDecimalUnit } from "@/lib/product-quantity";
 import Link from "next/link";
 import { ProductViewTracker } from "@/components/product/product-view-tracker";
 
@@ -138,6 +133,47 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
     },
   };
 
+  const listPrice = product.pricing.mrp > 0 ? product.pricing.mrp : product.pricing.sellingPrice;
+  const offerPrice =
+    product.pricing.sellingPrice > 0 && product.pricing.sellingPrice < listPrice
+      ? product.pricing.sellingPrice
+      : undefined;
+  const barcodeItem: BarcodeProduct = {
+    id: product.id,
+    barcode: product.sku,
+    name: product.name,
+    slug: product.slug,
+    printDescription: printDescription || publicDescription || undefined,
+    group: displayProductCategory || undefined,
+    qty: product.stock.qty,
+    uom: product.uom,
+    uomType: product.uomType,
+    price: listPrice,
+    offerPrice,
+    hsnCode: product.pricing.hsnCode,
+    gstPercent: product.pricing.gstPercent,
+    status: product.stock.qty > 0 ? "IN_STOCK" : "SOLD",
+    image: product.images[0],
+    images: product.images,
+    ecommerce: {
+      productType: displayProductCategory || undefined,
+      description: publicDescription,
+      attributes: {
+        ...(product.weave ? { weave: product.weave } : {}),
+        ...(product.fabric ? { fabric: product.fabric } : {}),
+        ...(product.craft ? { craft: product.craft } : {}),
+        ...(product.occasion.length ? { occasion: product.occasion.join(", ") } : {}),
+        ...(product.color ? { color: product.color } : {}),
+      },
+    },
+  };
+  const categoryTitle = displayCategoryName || displayProductCategory || "Collections";
+  const categoryHref = category
+    ? `/collections/${category.slug}`
+    : displayProductCategory
+      ? `/collections/${slugify(product.category)}`
+      : "/collections";
+
   return (
     <div className="mx-auto max-w-site px-4 py-6 sm:px-6">
       <ProductViewTracker sku={product.sku} />
@@ -148,46 +184,22 @@ export default async function ProductPage({ params, searchParams }: ProductPageP
         ]}
       />
       <Breadcrumbs items={[...(category ? [{ label: displayCategoryName, href: `/collections/${category.slug}` }] : []), { label: `Code ${product.sku}` }]} />
-      <div className="mt-6 grid gap-10 lg:grid-cols-[1.1fr_1fr]">
-        <Gallery images={product.images} alt={`Code ${product.sku}`} badge={product.isNewArrival ? "New" : undefined} />
-        <div>
-          <div className="flex flex-wrap gap-2">
-            {product.fabric && <Badge tone="gold">{product.fabric}</Badge>}
-            {product.stock.status === "low_stock" && <Badge tone="amber">Only {product.stock.qty} left</Badge>}
-            {product.stock.status === "out_of_stock" && <Badge tone="red">Sold out</Badge>}
-          </div>
-          <h1 className="mt-3 text-3xl uppercase leading-tight tracking-wide text-olive sm:text-4xl">Code {product.sku}</h1>
-          {printDescription && <p className="mt-2 break-words text-sm leading-relaxed text-ink/80">{printDescription}</p>}
-          <p className="mt-1 text-xs text-muted">Available Qty: {Math.max(0, product.stock.qty)} {isDecimalUnit(product.uom, product.uomType) ? "Mtr" : (product.uom || "Pc(s)")}</p>
-          <div className="mt-4">
-            <Price amount={product.pricing.sellingPrice} mrp={product.pricing.mrp} size="lg" />
-            <p className="mt-1 text-xs text-muted">Inclusive of {product.pricing.gstPercent}% GST · Free shipping above ₹{(settings.commerce?.freeShippingAbove ?? 4999).toLocaleString("en-IN")}</p>
-          </div>
-          {publicDescription && <p className="mt-5 text-sm leading-relaxed text-ink/85">{publicDescription}</p>}
-          <div className="mt-6">
-            <AddToCart product={product} whatsapp={settings.whatsappNumber} siteUrl={env.NEXT_PUBLIC_SITE_URL} />
-          </div>
-          <div className="mt-6 border-t border-line pt-5">
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-olive">Check delivery</p>
-            <PincodeCheck />
-          </div>
-          {(settings.trustBadges ?? []).length > 0 && (
-            <ul className="mt-6 grid grid-cols-2 gap-3 border-t border-line pt-5 text-xs text-muted">
-              {settings.trustBadges!.slice(0, 4).map((b, i) => <li key={i}>✓ {b.title}</li>)}
-            </ul>
-          )}
-        </div>
+      <div className="mt-4">
+        <BarcodeProductDetail
+          key={`${product.sku}:${product.uomType ?? product.uom ?? ""}:${product.stock.qty}:${product.stock.status}`}
+          item={barcodeItem}
+          categoryTitle={categoryTitle}
+          categoryHref={categoryHref}
+          badge={product.isNewArrival ? "New" : undefined}
+          overview={overview}
+          careInstructions={product.careInstructions}
+          silkMark={product.web?.silkMarkCertified ? { certified: true, number: product.web.silkMarkNumber } : null}
+          freeShippingAbove={settings.commerce?.freeShippingAbove}
+          codEnabled={settings.commerce?.codEnabled !== false}
+          customerCare={customerCareFrom(settings)}
+          shippingReturns={shippingReturnsFrom(settings)}
+        />
       </div>
-
-      <ProductInformationTabs
-        productName={`Code ${product.sku}`}
-        overview={overview}
-        material={product.fabric}
-        careInstructions={product.careInstructions}
-        silkMark={product.web?.silkMarkCertified ? { certified: true, number: product.web.silkMarkNumber } : null}
-        shipping={shippingReturnsFrom(settings)}
-        customerCare={customerCareFrom(settings)}
-      />
 
       <Reviews sku={product.sku} />
 
