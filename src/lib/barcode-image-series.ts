@@ -1139,9 +1139,17 @@ const ADD_ON_TITLE_MAP: Record<AddOnCategorySlug, string> = Object.fromEntries(
   ADD_ON_CATEGORY_SLUGS.map((slug) => [slug, ADD_ON_CATEGORIES[slug].name]),
 ) as Record<AddOnCategorySlug, string>;
 
-const ADD_ON_PRODUCT_TYPES: Record<AddOnCategorySlug, readonly string[]> = Object.fromEntries(
-  ADD_ON_CATEGORY_SLUGS.map((slug) => [slug, [] as readonly string[]]),
-) as Record<AddOnCategorySlug, readonly string[]>;
+const ADD_ON_PRODUCT_TYPES: Record<AddOnCategorySlug, readonly string[]> = {
+  ...(Object.fromEntries(
+    ADD_ON_CATEGORY_SLUGS.map((slug) => [slug, [] as readonly string[]]),
+  ) as Record<AddOnCategorySlug, readonly string[]>),
+  // Production RetailERP uses "PRE-CUT FABRICS" while older catalogs use "READY BITS".
+  "ready-bits": ["READY BITS", "PRE-CUT FABRICS"],
+};
+
+const PRODUCT_TYPE_SLUG_ALIASES: Partial<Record<StorefrontCategoryGroup, readonly string[]>> = {
+  "ready-bits": ["ready-bits", "pre-cut-fabrics"],
+};
 
 export const ERP_CATEGORY_TITLES: Record<StorefrontCategoryGroup, string> = {
   sarees: "Sarees",
@@ -1299,7 +1307,8 @@ const getStorefrontFilterConfig = cache((group: StorefrontCategoryGroup) =>
     const configuredBusinesses = [...new Set(docs
       .filter((doc) => Array.isArray(doc.filterConfig) && doc.filterConfig.length > 0 && doc.businessId != null)
       .map((doc) => String(doc.businessId)))];
-    const matchingTypes = docs.filter((doc) => productTypeSlug(doc) === group);
+    const targetSlugs = PRODUCT_TYPE_SLUG_ALIASES[group] ?? [group];
+    const matchingTypes = docs.filter((doc) => targetSlugs.includes(productTypeSlug(doc)));
     const matchingBusinesses = [...new Set(matchingTypes
       .filter((doc) => doc.businessId != null)
       .map((doc) => String(doc.businessId)))];
@@ -1314,9 +1323,10 @@ const getStorefrontFilterConfig = cache((group: StorefrontCategoryGroup) =>
     const resolvedTypes = [...new Set(typeDocs
       .map((doc) => typeof doc.value === "string" ? doc.value.trim() : "")
       .filter(Boolean))];
+    const fallbackTypes = ERP_CATEGORY_PRODUCT_TYPES[group] ?? [];
     const productTypes = resolvedTypes.length > 0
-      ? resolvedTypes
-      : [...(ERP_CATEGORY_PRODUCT_TYPES[group] ?? [])];
+      ? (PRODUCT_TYPE_SLUG_ALIASES[group] ? [...new Set([...resolvedTypes, ...fallbackTypes])] : resolvedTypes)
+      : [...fallbackTypes];
     const dedupedFilters = new Map<string, StorefrontConfiguredFilter>();
     for (const f of typeDocs.flatMap((d) => storefrontFilterConfig(d, inactiveKeys, customMeta))) {
       if (!dedupedFilters.has(f.key)) dedupedFilters.set(f.key, f);

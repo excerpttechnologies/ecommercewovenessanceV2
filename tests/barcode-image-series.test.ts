@@ -343,6 +343,42 @@ describe("getBarcodeImageCatalog", () => {
     expect(result.items.map((item) => item.barcode)).toEqual(["8A2837"]);
   });
 
+  it("matches Pre-cut Fabrics under ready-bits when ERP uses PRE-CUT FABRICS", async () => {
+    mockImageAvailability(["4A1175.jpg"]);
+    getLabelIdsForProductGroups.mockResolvedValue([]);
+    productTypeDocs = [{
+      value: "PRE-CUT FABRICS",
+      label: "Pre-cut Fabrics",
+      ecommerceSlug: "pre-cut-fabrics",
+      businessId: "business-1",
+      isActive: true,
+    }];
+    getLabelIdsForProductTypes.mockResolvedValue(["pre-cut-label"]);
+    list.mockResolvedValue({
+      items: [{ id: "pre-cut-label", barcode: "4A1175", itemId: "item-pc", businessId: "business-1", image: "https://erp.wovenessence.in/images/4A/4A1175.jpg" }],
+      total: 1,
+      page: 1,
+      limit: 48,
+      pages: 1,
+      skipped: 0,
+    });
+
+    const result = await getBarcodeImageCatalog("ready-bits", 1);
+
+    expect(getLabelIdsForProductGroups).toHaveBeenCalledWith(["6ae2ee2ceb54c4ea4fd9b3b7"]);
+    expect(getLabelIdsForProductTypes).toHaveBeenCalledWith(
+      ["PRE-CUT FABRICS", "READY BITS"],
+      undefined,
+      undefined,
+      undefined,
+      "business-1",
+    );
+    expect(list).toHaveBeenCalledWith(expect.objectContaining({
+      labelIds: ["pre-cut-label"],
+    }));
+    expect(result.items.map((item) => item.barcode)).toEqual(["4A1175"]);
+  });
+
   it("keeps each barcode's own photo when several barcodes share one ERP e-commerce product", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(new Uint8Array([0xff]), { status: 206, headers: { "content-type": "image/jpeg" } })));
     const label = (barcode: string) => ({
