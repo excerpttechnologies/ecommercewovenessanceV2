@@ -810,4 +810,26 @@ describe("getBarcodeImageCatalog", () => {
       ["9A9999"],
     ]);
   });
+
+  it("hides products whose image probe returns null (timeout/5xx) instead of showing Photo unavailable", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 502, headers: { "content-type": "text/html" } })));
+    list.mockResolvedValue({
+      items: [{
+        id: "label-unverified",
+        barcode: "OT5506",
+        image: "https://erp.wovenessence.in/august_8A_images/OT5506.jpg",
+      }],
+      total: 1,
+      page: 1,
+      limit: 48,
+      pages: 1,
+      skipped: 0,
+    });
+
+    const result = await getBarcodeImageCatalog("plain-fabrics", 1);
+
+    expect(result.items).toEqual([]);
+    expect(result.total).toBe(0);
+    expect(result.pages).toBe(0);
+  });
 });

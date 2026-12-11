@@ -507,14 +507,23 @@ export function presignS3Get(objectUrl: URL, creds: SpacesCredentials, region: s
  * GET (not HEAD) because presigned URLs are only valid for the method they were signed for.
  * ------------------------------------------------------------------------- */
 type ProbeEntry = { ok: boolean; at: number };
-type ProbeState = { cache: Map<string, ProbeEntry>; inflight: Map<string, Promise<boolean | null>>; hostDownUntil: Map<string, number> };
+type ProbeState = {
+  cache: Map<string, ProbeEntry>;
+  inflight: Map<string, Promise<boolean | null>>;
+  hostDownUntil: Map<string, number>;
+  hostFailures?: Map<string, number>;
+};
 const g = globalThis as unknown as { __erpImageProbe?: ProbeState };
-const state: ProbeState = g.__erpImageProbe?.inflight ? g.__erpImageProbe : (g.__erpImageProbe = { cache: new Map(), inflight: new Map(), hostDownUntil: new Map() });
+const state: ProbeState = g.__erpImageProbe?.inflight
+  ? g.__erpImageProbe
+  : (g.__erpImageProbe = { cache: new Map(), inflight: new Map(), hostDownUntil: new Map(), hostFailures: new Map() });
+const hostFailures = (state.hostFailures ??= new Map());
 const OK_TTL = 6 * 3_600_000;
 const FAIL_TTL = 15 * 60_000;
 const HOST_DOWN_MS = 60_000;
+const HOST_FAILURE_THRESHOLD = 5;
 const MAX_ENTRIES = 50_000;
-const PROBE_TIMEOUT_MS = 1000;
+const PROBE_TIMEOUT_MS = 2500;
 
 /** Signed URLs change every hour; cache by the object URL instead. */
 const probeKey = (url: string) => (url.includes("X-Amz-Signature=") ? url.split("?")[0] : url);
@@ -541,9 +550,16 @@ export function probeImage(url: string, fetchImpl: typeof fetch = fetch): Promis
     try {
       res = await fetchImpl(url, { method: "GET", headers: { Range: "bytes=0-0" }, cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
     } catch {
-      state.hostDownUntil.set(host, Date.now() + HOST_DOWN_MS); // stop waiting on a host that hangs or does not resolve
+      const failures = (hostFailures.get(host) ?? 0) + 1;
+      hostFailures.set(host, failures);
+      // Only pause probing a host after repeated consecutive errors/timeouts so one slow image during a bulk scan never marks the host down.
+      if (failures >= HOST_FAILURE_THRESHOLD) {
+        state.hostDownUntil.set(host, Date.now() + HOST_DOWN_MS);
+        hostFailures.delete(host);
+      }
       return null;
     }
+    hostFailures.delete(host);
     res.body?.cancel().catch(() => {});
     if (res.status === 429 || res.status >= 500) return null; // transient: let the browser try, re-check next time
     const ok = (res.status === 200 || res.status === 206) && (res.headers.get("content-type") ?? "image/").toLowerCase().startsWith("image/");

@@ -35,4 +35,14 @@ describe("Image validation & broken-image exclusion", () => {
 
     expect(result).toBe(true);
   });
+
+  it("does not pause an entire host after a single transient network error", async () => {
+    const fetchMock = vi.fn()
+      .mockRejectedValueOnce(new Error("timeout"))
+      .mockResolvedValueOnce(new Response(new Uint8Array([0xff, 0xd8]), { status: 206, headers: { "content-type": "image/jpeg" } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    expect(await probeImage("https://erp.wovenessence.in/august_8A_images/slow-1.jpg")).toBeNull();
+    expect(await probeImage("https://erp.wovenessence.in/august_8A_images/fast-2.jpg")).toBe(true);
+  });
 });

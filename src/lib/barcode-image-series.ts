@@ -1537,7 +1537,7 @@ function ecommerceImage(refs: unknown[]): string | undefined {
 /** Only verified barcode photos should prevent the ERP e-commerce image from being used as fallback. */
 async function ownPhotoLoads(image?: string): Promise<boolean> {
   if (!image) return false;
-  return (await measureExternal(() => probeImage(image))) !== false;
+  return (await measureExternal(() => probeImage(image))) === true;
 }
 
 export async function withEcommerceDetails(items: BarcodeProduct[]) {
@@ -1593,7 +1593,7 @@ async function withAvailableImages(items: BarcodeProduct[]): Promise<BarcodeProd
     ].filter((source): source is string => typeof source === "string" && !isExcluded(source) && (adminImages.has(source) || isOwnProductImage(source, item.barcode))))];
     const availableImages: string[] = [];
     for (const source of sources) {
-      if ((await measureExternal(() => probeImage(source))) !== false) availableImages.push(source);
+      if ((await measureExternal(() => probeImage(source))) === true) availableImages.push(source);
     }
     availableImages.splice(5);
     if (!availableImages.length) {
@@ -1605,7 +1605,7 @@ async function withAvailableImages(items: BarcodeProduct[]): Promise<BarcodeProd
       // Only an excluded (e.g. receipt) photo exists: nothing customer-safe to show, so hide the product.
       if (fallbacks.some(isExcluded)) return undefined;
       for (const source of fallbacks) {
-        if ((await measureExternal(() => probeImage(source))) !== false) {
+        if ((await measureExternal(() => probeImage(source))) === true) {
           availableImages.push(source);
           break;
         }

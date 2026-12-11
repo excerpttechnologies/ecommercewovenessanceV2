@@ -888,7 +888,7 @@ export class MongoProductRepository implements ProductRepository {
           // Strict: only this product's own photo, never another product's or a shared default.
           if (!adminImages.get(entry.sku)?.has(img) && !isOwnProductImage(img, entry.sku)) continue;
           const ok = await probeImage(img);
-          if (ok !== false) valid.push(img);
+          if (ok === true) valid.push(img);
         }
         return valid;
       };
