@@ -15,7 +15,7 @@ export function AccentTitle({ title }: { title: string }) {
 }
 
 /** Centred section title with a small pink lotus between two rules: "Shop by occasion", "From our customers"… */
-export function OrnateHeading({ title, subtitle, titleAfter, className }: { title: string; subtitle?: React.ReactNode; titleAfter?: React.ReactNode; className?: string }) {
+export function OrnateHeading({ title, subtitle, leading, titleAfter, className }: { title: string; subtitle?: React.ReactNode; leading?: React.ReactNode; titleAfter?: React.ReactNode; className?: string }) {
   return (
     <div className={cn("mb-8 text-center", className)}>
       <div className="flex items-center justify-center gap-3 text-maroon" aria-hidden>
@@ -29,11 +29,25 @@ export function OrnateHeading({ title, subtitle, titleAfter, className }: { titl
         </svg>
         <span className="h-px w-16 bg-maroon/40 sm:w-24" />
       </div>
-      <h2 className="mt-2 flex items-center justify-center gap-2.5 font-display text-4xl font-medium tracking-tight text-olive sm:gap-3 sm:text-5xl">
-        <span><AccentTitle title={title} /></span>
-        {titleAfter}
-      </h2>
-      {subtitle && <p className="mx-auto mt-3 max-w-xl text-[15px] text-muted">{subtitle}</p>}
+      {leading ? (
+        <div className="mt-3 inline-flex items-center justify-center gap-3.5 sm:gap-4">
+          <div className="shrink-0">{leading}</div>
+          <div className="text-center">
+            <h2 className="font-display text-4xl font-medium leading-none tracking-tight text-olive sm:text-5xl">
+              <AccentTitle title={title} />
+            </h2>
+            {subtitle && <p className="mt-1.5 max-w-xl text-center text-[15px] text-muted">{subtitle}</p>}
+          </div>
+        </div>
+      ) : (
+        <>
+          <h2 className="mt-2 flex items-center justify-center gap-2.5 font-display text-4xl font-medium tracking-tight text-olive sm:gap-3 sm:text-5xl">
+            <span><AccentTitle title={title} /></span>
+            {titleAfter}
+          </h2>
+          {subtitle && <p className="mx-auto mt-3 max-w-xl text-[15px] text-muted">{subtitle}</p>}
+        </>
+      )}
     </div>
   );
 }

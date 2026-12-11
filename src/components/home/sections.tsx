@@ -263,12 +263,12 @@ export function InstagramStrip({
       <Wrap className="pb-6 pt-12">
         <OrnateHeading
           title="On Instagram"
-          titleAfter={
+          leading={
             <span
               aria-hidden="true"
-              className="inline-flex h-7 w-7 shrink-0 translate-y-1 items-center justify-center rounded-lg bg-gradient-to-tr from-[#f09433] via-[#dc2743] to-[#bc1888] text-white shadow-[0_6px_14px_-6px_rgba(220,39,67,0.65)] sm:h-8 sm:w-8 sm:translate-y-1.5"
+              className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-tr from-[#f09433] via-[#dc2743] to-[#bc1888] text-white shadow-[0_10px_22px_-8px_rgba(220,39,67,0.65)] sm:h-[68px] sm:w-[68px]"
             >
-              <Instagram className="h-4 w-4 sm:h-[18px] sm:w-[18px]" strokeWidth={2} />
+              <Instagram className="h-7 w-7 sm:h-8 sm:w-8" strokeWidth={2} />
             </span>
           }
           subtitle={
