@@ -42,10 +42,10 @@ export function ProductCard({ p, priority }: { p: Card; priority?: boolean }) {
       </div>
       <div className="flex flex-1 flex-col gap-2 p-3">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Code {p.sku}</p>
+          <p className="line-clamp-1 break-words text-[15px] font-bold uppercase leading-tight tracking-wide text-olive sm:text-base">Code {p.sku}</p>
           {cardDescription && <p className="mt-1 break-words text-[11px] leading-snug text-muted">{cardDescription}</p>}
-          <Price amount={p.pricing.sellingPrice} mrp={p.pricing.mrp} size="sm" className="mt-1.5" />
-          <div className="mt-1.5 flex items-center justify-end gap-1">
+          <div className="mt-1.5 flex items-center justify-between gap-1">
+            <Price amount={p.pricing.sellingPrice} mrp={p.pricing.mrp} size="sm" />
             <ProductViewsCount sku={p.sku} initial={p.views ?? 100} />
           </div>
         </div>

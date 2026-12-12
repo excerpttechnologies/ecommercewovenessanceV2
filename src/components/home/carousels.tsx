@@ -306,6 +306,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import {
   ChevronLeft,
   ChevronRight,
@@ -313,8 +314,10 @@ import {
   Quote,
   Star,
   Instagram,
+  Loader2,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
+import { NavigationLoadingOverlay } from "@/components/ui/navigation-loading-overlay";
 import { cn, isRemoteImageSource } from "@/lib/utils";
 
 /** Scroll-snap row with arrow buttons and page dots. Children are the slides. */
@@ -560,8 +563,26 @@ export function InstagramCarousel({
   items: InstagramProductItem[];
 }) {
   const rail = useRail(items.length);
+  const pathname = usePathname();
+  const [loadingItem, setLoadingItem] = useState<{ href: string; label: string } | null>(null);
+
+  useEffect(() => {
+    setLoadingItem(null);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!loadingItem) return;
+    const timer = setTimeout(() => setLoadingItem(null), 12_000);
+    return () => clearTimeout(timer);
+  }, [loadingItem]);
 
   if (!items.length) return null;
+
+  const handleCardClick = (e: MouseEvent<HTMLAnchorElement>, item: InstagramProductItem) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    if (!item.href.startsWith("/")) return;
+    setLoadingItem({ href: item.href, label: item.alt });
+  };
 
   return (
     <div className="relative">
@@ -577,34 +598,55 @@ export function InstagramCarousel({
         ref={rail.ref}
         className="we-scroller -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 sm:mx-8 sm:px-0 lg:mx-12"
       >
-        {items.map((item, i) => (
-          <Link
-            key={`${item.src}-${i}`}
-            href={item.href}
-            aria-label={`View ${item.alt}`}
-            className="group relative block aspect-[9/14] w-[62%] shrink-0 snap-start overflow-hidden rounded-2xl bg-line shadow-[0_14px_30px_-18px_rgba(122,18,56,0.55)] ring-1 ring-black/5 transition-all duration-500 hover:-translate-y-1 hover:shadow-[0_22px_40px_-18px_rgba(122,18,56,0.7)] sm:w-[calc(33.333%-8px)] lg:w-[calc(16.666%-10px)]"
-          >
-            <Image
-              src={item.src}
-              alt={item.alt}
-              fill
-              unoptimized={isRemoteImageSource(item.src)}
-              sizes="(min-width: 1024px) 16vw, (min-width: 640px) 33vw, 62vw"
-              className="object-cover transition-transform duration-700 group-hover:scale-105"
-            />
-            {/* soft shade at the bottom so the label stays readable */}
-            <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/45 to-transparent" />
-            {/* Instagram icon on every card */}
-            <span className="absolute left-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/85 text-maroon shadow-md backdrop-blur-sm">
-              <Instagram className="h-4 w-4" />
-            </span>
-            <span className="absolute inset-x-3 bottom-3 flex translate-y-2 items-center justify-center gap-2 rounded-full bg-white/90 px-4 py-2 text-xs font-semibold text-maroon shadow-lg backdrop-blur-sm transition-all duration-300 group-hover:translate-y-0 group-hover:bg-maroon group-hover:text-white">
-              <ShoppingBag className="h-4 w-4" />
-              Shop Look
-            </span>
-          </Link>
-        ))}
+        {items.map((item, i) => {
+          const isLoading = loadingItem?.href === item.href;
+          return (
+            <Link
+              key={`${item.src}-${i}`}
+              href={item.href}
+              aria-label={`View ${item.alt}`}
+              onClick={(e) => handleCardClick(e, item)}
+              className="group relative block aspect-[9/14] w-[62%] shrink-0 snap-start overflow-hidden rounded-2xl bg-line shadow-[0_14px_30px_-18px_rgba(122,18,56,0.55)] ring-1 ring-black/5 transition-all duration-500 hover:-translate-y-1 hover:shadow-[0_22px_40px_-18px_rgba(122,18,56,0.7)] sm:w-[calc(33.333%-8px)] lg:w-[calc(16.666%-10px)]"
+            >
+              <Image
+                src={item.src}
+                alt={item.alt}
+                fill
+                unoptimized={isRemoteImageSource(item.src)}
+                sizes="(min-width: 1024px) 16vw, (min-width: 640px) 33vw, 62vw"
+                className="object-cover transition-transform duration-700 group-hover:scale-105"
+              />
+              {/* soft shade at the bottom so the label stays readable */}
+              <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-black/45 to-transparent" />
+              {/* Instagram icon on every card */}
+              <span className="absolute left-3 top-3 flex h-8 w-8 items-center justify-center rounded-full bg-white/85 text-maroon shadow-md backdrop-blur-sm">
+                <Instagram className="h-4 w-4" />
+              </span>
+              <span
+                className={cn(
+                  "absolute inset-x-3 bottom-3 flex items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold shadow-lg backdrop-blur-sm transition-all duration-300",
+                  isLoading
+                    ? "translate-y-0 bg-maroon text-white"
+                    : "translate-y-2 bg-white/90 text-maroon group-hover:translate-y-0 group-hover:bg-maroon group-hover:text-white",
+                )}
+              >
+                {isLoading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    Loading…
+                  </>
+                ) : (
+                  <>
+                    <ShoppingBag className="h-4 w-4" />
+                    Shop Look
+                  </>
+                )}
+              </span>
+            </Link>
+          );
+        })}
       </div>
+      <NavigationLoadingOverlay label={loadingItem?.label ?? null} />
     </div>
   );
 }

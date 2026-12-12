@@ -1624,7 +1624,8 @@ export class MongoProductRepository implements ProductRepository {
   async related(product: Product, limit = 8): Promise<ProductCard[]> {
     if (await this.isErpMode()) {
       const res = await this.erpList({ category: product.category, inStock: true, limit: limit + 1 });
-      return this.withProductCardViews(res.items.filter((item) => item.sku !== product.sku).slice(0, limit));
+      const items = await this.withProductCardViews(res.items.filter((item) => item.sku !== product.sku).slice(0, limit));
+      return this.withBarcodePrintDescriptions(items);
     }
 
     const M = await this.M();

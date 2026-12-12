@@ -1372,7 +1372,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 
 import { useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { NavigationLoadingOverlay } from "@/components/ui/navigation-loading-overlay";
 
 import { CURRENCY_OPTIONS, normalizeCurrencyCode } from "@/lib/currency";
 import { cn } from "@/lib/utils";
@@ -1954,26 +1954,7 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
         )}
       </header>
 
-      {navigating &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div
-            role="status"
-            aria-live="polite"
-            className="fixed inset-0 z-[95] flex items-center justify-center bg-ivory/75 px-4 backdrop-blur-[2px]"
-          >
-            <div className="flex flex-col items-center gap-3 rounded-2xl border border-maroon/15 bg-white px-8 py-6 text-center shadow-[0_20px_50px_-15px_rgba(122,18,56,0.35)]">
-              <span
-                aria-hidden="true"
-                className="h-11 w-11 animate-spin rounded-full border-4 border-line border-t-maroon"
-              />
-              <p className="text-sm font-semibold text-olive">
-                Loading {navigatingState.label}…
-              </p>
-            </div>
-          </div>,
-          document.body,
-        )}
+      <NavigationLoadingOverlay label={navigatingState?.label ?? null} />
 
       {/* Mobile navigation drawer */}
       <div
