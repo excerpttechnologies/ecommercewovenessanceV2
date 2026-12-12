@@ -463,6 +463,46 @@ describe("barcode label series", () => {
     );
   });
 
+  it("counts subgroup labels consistently with getLabelIdsForProductTypes when label itemId falls back via ecommerce itemId", async () => {
+    const ecommerceFind = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        { itemId: "item-1", businessId: "business-1", barcode: "8A1001" },
+        { itemId: "item-1", businessId: "business-1", barcode: "8A1002" },
+      ]),
+    });
+    const itemFind = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ _id: "item-1", subGroupId: "subgroup-sarees" }]),
+    });
+    const subgroupFind = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([{ _id: "subgroup-sarees", name: "Sarees" }]),
+    });
+    const labelFind = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        { _id: "label-1", barcodeNo: "8A1001", itemId: "item-1", businessId: "business-1" },
+        { _id: "label-2", barcodeNo: "8A1002", itemId: "other-item", businessId: "business-1" },
+      ]),
+    });
+    const collection = vi.fn((name: string) => ({
+      find: name === "ecommerceproduct" ? ecommerceFind
+        : name === "item" ? itemFind
+          : name === "productgroup" ? subgroupFind
+            : labelFind,
+    }));
+    aggregate.mockResolvedValue([
+      { _id: "label-1", barcodeNo: "8A1001", itemId: "item-1" },
+      { _id: "label-2", barcodeNo: "8A1002", itemId: "other-item" },
+    ]);
+    const repository = new MongoBarcodeLabelRepository(async () => ({ db: { collection } }) as never);
+
+    const [listedIds, subgroups] = await Promise.all([
+      repository.getLabelIdsForProductTypes(["SAREES"], "subgroup-sarees"),
+      repository.getProductTypeSubgroups(["SAREES"]),
+    ]);
+
+    expect(listedIds).toEqual(["label-1", "label-2"]);
+    expect(subgroups).toEqual([{ value: "subgroup-sarees", label: "Sarees", count: 2 }]);
+  });
+
   it("limits public catalogues to in-stock labels with positive quantity", async () => {
     const repository = new MongoBarcodeLabelRepository(async () => ({} as never));
 
