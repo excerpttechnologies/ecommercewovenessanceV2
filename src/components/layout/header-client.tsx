@@ -1503,10 +1503,11 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
+  const search = searchParams.toString();
 
   const [active, setActive] = useState<string | null>(null);
   const [scrolled, setScrolled] = useState(false);
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(() => (pathname === "/search" ? (searchParams.get("q") ?? "") : ""));
   const [navigatingState, setNavigatingState] = useState<{ key: string; label: string } | null>(null);
   const navigatingTo = navigatingState?.key ?? null;
   const navigating = navigatingState !== null;
@@ -1531,13 +1532,12 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
     };
   }, []);
 
-  // Close menus whenever navigation changes.
-  const search = searchParams.toString();
-
+  // Close menus and sync/clear the search box whenever navigation changes.
   useEffect(() => {
     setActive(null);
     ui.setMenuOpen(false);
     setNavigatingState(null);
+    setQuery(pathname === "/search" ? (new URLSearchParams(search).get("q") ?? "") : "");
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pathname, search]);

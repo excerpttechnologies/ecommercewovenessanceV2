@@ -21,7 +21,12 @@ export function SearchOverlay() {
   const router = useRouter();
 
   useEffect(() => {
-    if (open) setTimeout(() => ref.current?.focus(), 50);
+    if (open) {
+      const timer = setTimeout(() => ref.current?.focus(), 50);
+      return () => clearTimeout(timer);
+    }
+    setQ("");
+    setDebounced("");
   }, [open]);
   useEffect(() => {
     const t = setTimeout(() => setDebounced(q.trim()), 250);
