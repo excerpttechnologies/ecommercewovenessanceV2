@@ -93,6 +93,7 @@ export interface BarcodeLabelRepository {
     productTypes: string[],
     businessId?: string,
     dynamicFields?: string[],
+    eligibility?: { excludedBarcodes?: string[]; minFabricLength?: number },
   ): Promise<Partial<Record<string, FacetOption[]>>>;
   /** Filter options with live counts (status, product group, business, UOM type). */
   facets(params?: BarcodeListParams): Promise<BarcodeFacets>;

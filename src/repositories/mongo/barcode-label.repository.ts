@@ -1383,10 +1383,87 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
     return [...ids];
   }
 
+  /**
+   * Resolve eligible (in-stock, min-length, non-excluded) barcodeLabel IDs for each ecommerceproduct
+   * so classification filter counts reflect live storefront product cards rather than parent records.
+   */
+  private async eligibleLabelIdsPerProduct(
+    connection: Connection,
+    products: AnyDoc[],
+    productTypes: string[],
+    eligibility: { excludedBarcodes?: string[]; minFabricLength?: number },
+  ): Promise<Map<AnyDoc, Set<string>>> {
+    const isNewArrivals = productTypes.includes(ERP_NEW_ARRIVAL_PRODUCT_TYPE);
+    const directLabelIds = new Set<string>();
+    const barcodeReferences: { codes: string[]; businessId?: string; itemId?: string }[] = [];
+    const productRefs = new Map<AnyDoc, { directId?: string; codes: string[]; businessId?: string; itemId?: string }>();
+
+    for (const product of products) {
+      const directId = product.erpDocumentId == null ? undefined : String(product.erpDocumentId);
+      if (directId) directLabelIds.add(directId);
+      const rawCodes = savedBarcodes(product);
+      const codes = isNewArrivals ? rawCodes.filter(isNewArrivalSeriesCode) : rawCodes;
+      const businessId = product.businessId == null ? undefined : String(product.businessId);
+      const itemId = product.itemId == null ? undefined : String(product.itemId);
+      productRefs.set(product, { directId, codes, businessId, itemId });
+      if (codes.length) barcodeReferences.push({ codes, businessId, itemId });
+    }
+
+    const barcodeLabelIds = await this.labelIdsForSavedBarcodes(connection, barcodeReferences);
+    const candidateIds = [...new Set([...directLabelIds, ...barcodeLabelIds])];
+    const perProduct = new Map<AnyDoc, Set<string>>();
+    if (!candidateIds.length) return perProduct;
+
+    const match = buildBarcodeMatch({
+      labelIds: candidateIds,
+      availableOnly: true,
+      excludedBarcodes: eligibility.excludedBarcodes,
+      minFabricLength: eligibility.minFabricLength,
+    });
+    const eligibleLabels = await (await this.M()).aggregate<AnyDoc>([
+      { $match: match },
+      { $project: { _id: 1, [B.barcode]: 1, [B.itemId]: 1, [B.businessId]: 1, currentBusinessId: 1 } },
+    ]);
+
+    const eligibleById = new Map<string, AnyDoc>();
+    const eligibleByCode = new Map<string, AnyDoc[]>();
+    for (const label of eligibleLabels) {
+      eligibleById.set(String(label._id), label);
+      const code = String(label[B.barcode] ?? "").trim().toUpperCase();
+      if (!code) continue;
+      eligibleByCode.set(code, [...(eligibleByCode.get(code) ?? []), label]);
+    }
+
+    for (const [product, ref] of productRefs) {
+      const matched = new Set<string>();
+      if (ref.directId) {
+        const direct = eligibleById.get(ref.directId);
+        if (direct && (!isNewArrivals || isNewArrivalSeriesCode(String(direct[B.barcode] ?? "")))) {
+          matched.add(ref.directId);
+        }
+      }
+      for (const code of ref.codes) {
+        const allForCode = eligibleByCode.get(code.toUpperCase()) ?? [];
+        if (!allForCode.length) continue;
+        const itemMatched = ref.itemId
+          ? allForCode.filter((label) => String(label[B.itemId] ?? "") === ref.itemId)
+          : [];
+        const candidates = itemMatched.length ? itemMatched : allForCode;
+        const own = ref.businessId
+          ? candidates.filter((label) => String(label[B.businessId] ?? "") === ref.businessId || String(label.currentBusinessId ?? "") === ref.businessId)
+          : [];
+        for (const label of own.length ? own : candidates) matched.add(String(label._id));
+      }
+      if (matched.size) perProduct.set(product, matched);
+    }
+    return perProduct;
+  }
+
   async getProductTypeClassifications(
     productTypes: string[],
     businessId?: string,
     dynamicFields: string[] = [],
+    eligibility?: { excludedBarcodes?: string[]; minFabricLength?: number },
   ): Promise<Partial<Record<string, FacetOption[]>>> {
     if (!productTypes.length) return {};
     const connection = await this.conn();
@@ -1396,6 +1473,16 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
         scopeToBusiness(activeEcommerceMatch(productTypes), businessId),
         {
           projection: {
+            ...(eligibility
+              ? {
+                  itemId: 1,
+                  businessId: 1,
+                  erpDocumentId: 1,
+                  barcode: 1,
+                  barcodes: 1,
+                  publishedBarcodes: 1,
+                }
+              : {}),
             byWeave: 1,
             byFabric: 1,
             byCraft: 1,
@@ -1419,23 +1506,47 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
         },
       )
       .toArray();
-    const names = await this.classificationNames(connection, products, extraDynamic);
+    const [names, eligiblePerProduct] = await Promise.all([
+      this.classificationNames(connection, products, extraDynamic),
+      eligibility ? this.eligibleLabelIdsPerProduct(connection, products, productTypes, eligibility) : Promise.resolve(undefined),
+    ]);
     const facets: Partial<Record<string, FacetOption[]>> = {};
     for (const field of Object.keys(ECOMMERCE_CLASSIFICATIONS) as EcommerceClassification[]) {
       const counts = new Map<string, number>();
+      const labelSets = new Map<string, Set<string>>();
       for (const product of products) {
+        const productLabels = eligiblePerProduct?.get(product);
+        if (eligiblePerProduct && (!productLabels || !productLabels.size)) continue;
         // an id with no name (deleted in the ERP) is not offered as a filter
         const values = new Set(ecommerceClassificationValues(product, field)
           .flatMap((value) => classificationLabel(value, names) ?? []));
-        for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+        for (const value of values) {
+          if (eligiblePerProduct && productLabels) {
+            let set = labelSets.get(value);
+            if (!set) {
+              set = new Set<string>();
+              labelSets.set(value, set);
+            }
+            for (const id of productLabels) set.add(id);
+          } else {
+            counts.set(value, (counts.get(value) ?? 0) + 1);
+          }
+        }
       }
-      facets[field] = [...counts]
-        .map(([value, count]) => ({ value, label: value, count }))
-        .sort((a, b) => a.label.localeCompare(b.label));
+      facets[field] = eligiblePerProduct
+        ? [...labelSets]
+            .map(([value, set]) => ({ value, label: value, count: set.size }))
+            .filter((entry) => entry.count > 0)
+            .sort((a, b) => a.label.localeCompare(b.label))
+        : [...counts]
+            .map(([value, count]) => ({ value, label: value, count }))
+            .sort((a, b) => a.label.localeCompare(b.label));
     }
     for (const field of extraDynamic) {
-      const byValue = new Map<string, { label: string; count: number }>();
+      const byValue = new Map<string, { label: string; count: number; labelIds: Set<string> }>();
       for (const product of products) {
+        const productLabels = eligiblePerProduct?.get(product);
+        if (eligiblePerProduct && (!productLabels || !productLabels.size)) continue;
         const seenLabels = new Set<string>();
         for (const raw of dynamicFilterValues(product, field)) {
           const label = classificationLabel(raw, names);
@@ -1443,13 +1554,22 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
           const dedupeKey = label.toLocaleLowerCase();
           if (seenLabels.has(dedupeKey)) continue;
           seenLabels.add(dedupeKey);
-          const existing = byValue.get(raw) ?? { label, count: 0 };
-          existing.count += 1;
+          const existing = byValue.get(raw) ?? { label, count: 0, labelIds: new Set<string>() };
+          if (eligiblePerProduct && productLabels) {
+            for (const id of productLabels) existing.labelIds.add(id);
+          } else {
+            existing.count += 1;
+          }
           byValue.set(raw, existing);
         }
       }
       facets[field] = [...byValue.entries()]
-        .map(([value, entry]) => ({ value, label: entry.label, count: entry.count }))
+        .map(([value, entry]) => ({
+          value,
+          label: entry.label,
+          count: eligiblePerProduct ? entry.labelIds.size : entry.count,
+        }))
+        .filter((entry) => entry.count > 0)
         .sort((a, b) => a.label.localeCompare(b.label));
     }
     return facets;

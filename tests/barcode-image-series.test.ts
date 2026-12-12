@@ -269,7 +269,39 @@ describe("getBarcodeImageCatalog", () => {
     expect(result.configuredFilters).toEqual([{ key: "weave", label: "Weave", selectionMode: "multiple" }]);
     expect(result.weave).toEqual([{ value: "Brocade", label: "Brocade", count: 2 }]);
     expect(result.fabric).toBeUndefined();
-    expect(getProductTypeClassifications).toHaveBeenCalledWith(["SAREES"], "business-1");
+    expect(getProductTypeClassifications).toHaveBeenCalledWith(["SAREES"], "business-1", [], { excludedBarcodes: [] });
+  });
+
+  it("forwards minFabricLength and excluded no-photo barcodes to classification filter counts", async () => {
+    mockImageAvailability(["7A2480.jpg"]);
+    productTypeDocs = [{
+      value: "FABRICS",
+      ecommerceSlug: "fabrics",
+      businessId: "business-1",
+      filterConfig: [
+        { key: "byDesign", displayLabel: "By Design", selectionMode: "multiple" },
+      ],
+    }];
+    list.mockResolvedValue({
+      items: [
+        { id: "label-1", barcode: "7A2480", image: "https://erp.wovenessence.in/images/7A/7A2480.jpg" },
+        { id: "label-2", barcode: "7A9999" },
+      ],
+      total: 2,
+      page: 1,
+      limit: 96,
+      pages: 1,
+      skipped: 0,
+    });
+
+    await getBarcodeImageFilterOptions("fabrics");
+
+    expect(getProductTypeClassifications).toHaveBeenCalledWith(
+      ["FABRICS"],
+      "business-1",
+      ["byDesign"],
+      { excludedBarcodes: ["7A9999"], minFabricLength: 4.5 },
+    );
   });
 
   it("excludes no-photo products from category facet counts", async () => {

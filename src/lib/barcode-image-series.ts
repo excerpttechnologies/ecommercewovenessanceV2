@@ -1375,37 +1375,45 @@ async function getAddOnLabelIds(
  */
 const BUILTIN_STORED_KEYS = new Set<string>(Object.values(CLASSIFICATION_FIELDS));
 
-export const getStorefrontClassificationFacets = cache((group: StorefrontCategoryGroup) =>
-  cached(`erp:facets:${group}`, CONFIG_TTL_MS, async (): Promise<Pick<BarcodeFacets, EcommerceClassification | "configuredFilters" | "dynamic">> => {
-    const config = await getStorefrontFilterConfig(group);
-    const dynamicFields = config.configuredFilters
-      .filter((f) => !BUILTIN_STORED_KEYS.has(f.key))
-      .map((f) => f.field);
-    const classifications = await measureDb(() =>
-      dynamicFields.length
-        ? getBarcodeLabels().getProductTypeClassifications(config.productTypes, config.businessId, dynamicFields)
-        : getBarcodeLabels().getProductTypeClassifications(config.productTypes, config.businessId),
-    );
-    const activeClassifications: Pick<BarcodeFacets, EcommerceClassification> = {};
-    const dynamic: Record<string, import("@/domain/types").FacetOption[]> = {};
-    for (const filter of config.configuredFilters) {
-      if (BUILTIN_STORED_KEYS.has(filter.key)) {
-        activeClassifications[filter.key as EcommerceClassification] = classifications[filter.key] ?? [];
-      } else {
-        dynamic[filter.paramKey] = classifications[filter.field] ?? [];
-      }
+async function loadStorefrontClassificationFacets(
+  group: StorefrontCategoryGroup,
+  eligibility?: { excludedBarcodes?: string[]; minFabricLength?: number },
+): Promise<Pick<BarcodeFacets, EcommerceClassification | "configuredFilters" | "dynamic">> {
+  const config = await getStorefrontFilterConfig(group);
+  const dynamicFields = config.configuredFilters
+    .filter((f) => !BUILTIN_STORED_KEYS.has(f.key))
+    .map((f) => f.field);
+  const classifications = await measureDb(() => {
+    if (eligibility) {
+      return getBarcodeLabels().getProductTypeClassifications(config.productTypes, config.businessId, dynamicFields, eligibility);
     }
-    return {
-      ...activeClassifications,
-      ...(Object.keys(dynamic).length ? { dynamic } : {}),
-      configuredFilters: config.configuredFilters.map(({ key, field, paramKey, label, selectionMode }) => ({
-        key,
-        ...(paramKey !== key ? { field, paramKey } : {}),
-        label,
-        selectionMode,
-      })),
-    };
-  }),
+    return dynamicFields.length
+      ? getBarcodeLabels().getProductTypeClassifications(config.productTypes, config.businessId, dynamicFields)
+      : getBarcodeLabels().getProductTypeClassifications(config.productTypes, config.businessId);
+  });
+  const activeClassifications: Pick<BarcodeFacets, EcommerceClassification> = {};
+  const dynamic: Record<string, import("@/domain/types").FacetOption[]> = {};
+  for (const filter of config.configuredFilters) {
+    if (BUILTIN_STORED_KEYS.has(filter.key)) {
+      activeClassifications[filter.key as EcommerceClassification] = classifications[filter.key] ?? [];
+    } else {
+      dynamic[filter.paramKey] = classifications[filter.field] ?? [];
+    }
+  }
+  return {
+    ...activeClassifications,
+    ...(Object.keys(dynamic).length ? { dynamic } : {}),
+    configuredFilters: config.configuredFilters.map(({ key, field, paramKey, label, selectionMode }) => ({
+      key,
+      ...(paramKey !== key ? { field, paramKey } : {}),
+      label,
+      selectionMode,
+    })),
+  };
+}
+
+export const getStorefrontClassificationFacets = cache((group: StorefrontCategoryGroup) =>
+  cached(`erp:facets:${group}`, CONFIG_TTL_MS, () => loadStorefrontClassificationFacets(group)),
 );
 
 export function applyPrintDescriptionOverrides(items: BarcodeProduct[], overrides: Map<string, string>) {
@@ -1932,7 +1940,10 @@ export function getBarcodeImageFilterOptions(group: StorefrontCategoryGroup) {
       excludedBarcodes: eligibleExcludedBarcodes,
       ...(minFabricLength != null ? { minFabricLength } : {}),
     })),
-    getStorefrontClassificationFacets(group),
+    loadStorefrontClassificationFacets(group, {
+      excludedBarcodes: eligibleExcludedBarcodes,
+      ...(minFabricLength != null ? { minFabricLength } : {}),
+    }),
   ]);
   return { ...facets, ...classifications, subgroup };
   });

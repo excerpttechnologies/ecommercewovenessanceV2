@@ -347,6 +347,74 @@ describe("barcode label series", () => {
     );
   });
 
+  it("counts eligible barcode products rather than parent ecommerceproduct docs for classification and custom filters", async () => {
+    const designBanarasi = "6b0a74296c5a6e399c952978";
+    const designDead = "6b0a74296c5a6e399c952999";
+    const weaveSilk = "64a0000000000000000000a1";
+    const weaveDead = "64a0000000000000000000a2";
+    const ecommerceFind = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        {
+          itemId: "item-1",
+          businessId: "business-1",
+          publishedBarcodes: ["7A2480", "7A2473", "7A9999"],
+          byWeave: [weaveSilk],
+          customFilters: { byDesign: [designBanarasi] },
+        },
+        {
+          itemId: "item-2",
+          businessId: "business-1",
+          publishedBarcodes: ["7A0000"],
+          byWeave: [weaveDead],
+          customFilters: { byDesign: [designDead] },
+        },
+      ]),
+    });
+    const labelFind = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        { _id: "label-1", barcodeNo: "7A2480", itemId: "item-1", businessId: "business-1" },
+        { _id: "label-2", barcodeNo: "7A2473", itemId: "item-1", businessId: "business-1" },
+        { _id: "label-3", barcodeNo: "7A9999", itemId: "item-1", businessId: "business-1" },
+        { _id: "label-4", barcodeNo: "7A0000", itemId: "item-2", businessId: "business-1" },
+      ]),
+    });
+    const weaveFind = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        { _id: weaveSilk, name: "Silk" },
+        { _id: weaveDead, name: "Dead Weave" },
+      ]),
+    });
+    const customFind = vi.fn().mockReturnValue({
+      toArray: vi.fn().mockResolvedValue([
+        { _id: designBanarasi, name: "BANARASI" },
+        { _id: designDead, name: "EMPTY DESIGN" },
+      ]),
+    });
+    const emptyFind = vi.fn().mockReturnValue({ toArray: vi.fn().mockResolvedValue([]) });
+    const collection = vi.fn((name: string) => ({
+      find: name === "ecommerceproduct" ? ecommerceFind
+        : name === "barcodeLabel" ? labelFind
+          : name === "byweave" ? weaveFind
+            : name === "ecommercefiltervalues" ? customFind
+              : emptyFind,
+    }));
+    aggregate.mockResolvedValueOnce([
+      { _id: "label-1", barcodeNo: "7A2480", itemId: "item-1", businessId: "business-1" },
+      { _id: "label-2", barcodeNo: "7A2473", itemId: "item-1", businessId: "business-1" },
+    ]);
+    const repository = new MongoBarcodeLabelRepository(async () => ({ db: { collection } }) as never);
+
+    const facets = await repository.getProductTypeClassifications(
+      ["FABRICS"],
+      "business-1",
+      ["byDesign"],
+      { excludedBarcodes: ["7A9999"], minFabricLength: 4.5 },
+    );
+
+    expect(facets.weave).toEqual([{ value: "Silk", label: "Silk", count: 2 }]);
+    expect(facets.byDesign).toEqual([{ value: designBanarasi, label: "BANARASI", count: 2 }]);
+  });
+
   it("counts eligible barcode labels in each published ERP subgroup", async () => {
     const ecommerceFind = vi.fn().mockReturnValue({
       toArray: vi.fn().mockResolvedValue([
