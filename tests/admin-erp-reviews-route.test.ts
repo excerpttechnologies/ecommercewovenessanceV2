@@ -1,12 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requireAdmin, getErpReviewSummary } = vi.hoisted(() => ({
+const { requireAdmin, getWebConnection, ReviewModel } = vi.hoisted(() => ({
   requireAdmin: vi.fn(),
-  getErpReviewSummary: vi.fn(),
+  getWebConnection: vi.fn(),
+  ReviewModel: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({ requireAdmin }));
-vi.mock("@/lib/admin/erp-reviews", () => ({ getErpReviewSummary }));
+vi.mock("@/lib/db", () => ({ getWebConnection }));
+vi.mock("@/models/web/commerce.models", () => ({ ReviewModel }));
 
 const { GET } = await import("@/app/api/v1/admin/reviews/route");
 const request = (query = "") => ({
@@ -17,35 +19,44 @@ describe("GET /api/v1/admin/reviews", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     requireAdmin.mockResolvedValue({ id: "admin-1" });
-    getErpReviewSummary.mockResolvedValue({
-      summary: {
-        totalItems: 10,
-        reviewsEnabledItems: 10,
-        productsWithReviews: 0,
-        totalReviews: 0,
-        verifiedPurchaseReviews: 0,
-        averageRating: 0,
-      },
-      items: [],
-      total: 0,
-      page: 1,
-      limit: 50,
-      pages: 0,
+    getWebConnection.mockResolvedValue({});
+
+    ReviewModel.mockReturnValue({
+      find: vi.fn(() => ({
+        sort: vi.fn(() => ({
+          skip: vi.fn(() => ({
+            limit: vi.fn(() => ({
+              lean: vi.fn().mockResolvedValue([]),
+            })),
+          })),
+        })),
+      })),
+      countDocuments: vi.fn(async (filter?: Record<string, unknown>) => {
+        if (!filter || Object.keys(filter).length === 0) return 10;
+        if (filter.status === "pending") return 4;
+        if (filter.status === "approved") return 5;
+        if (filter.status === "rejected") return 1;
+        return 10;
+      }),
     });
   });
 
-  it("returns live ERP review aggregates and identifies their source", async () => {
-    const response = await GET(request("?q=silk&page=2&limit=20"));
+  it("returns live web review aggregates and identifies their source", async () => {
+    const response = await GET(request("?status=all&q=silk&page=2&limit=20"));
     const body = await response.json();
 
     expect(requireAdmin).toHaveBeenCalledWith("reviews:moderate");
-    expect(getErpReviewSummary).toHaveBeenCalledWith({ search: "silk", page: 2, limit: 20 });
+    expect(getWebConnection).toHaveBeenCalled();
+    expect(ReviewModel).toHaveBeenCalledWith({});
     expect(body).toMatchObject({
       ok: true,
       data: [],
       meta: {
-        source: "erp",
-        summary: { totalItems: 10, totalReviews: 0 },
+        source: "mongodb",
+        total: 10,
+        page: 2,
+        limit: 20,
+        summary: { pending: 4, approved: 5, rejected: 1 },
       },
     });
   });
@@ -60,7 +71,7 @@ describe("GET /api/v1/admin/reviews", () => {
     const response = await GET(request());
 
     expect(response.status).toBe(401);
-    expect(getErpReviewSummary).not.toHaveBeenCalled();
+    expect(getWebConnection).not.toHaveBeenCalled();
     log.mockRestore();
   });
 });

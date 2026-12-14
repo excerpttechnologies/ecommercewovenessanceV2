@@ -12,6 +12,8 @@ import { JsonLd } from "@/components/seo/json-ld";
 import { ERP_CATEGORY_TITLES, getBarcodeImageCatalog, type StorefrontCategoryGroup } from "@/lib/barcode-image-series";
 import { barcodeProductPath } from "@/lib/paths";
 import { ProductViewTracker } from "@/components/product/product-view-tracker";
+import { Reviews } from "@/components/product/reviews";
+
 import {
   DEFAULT_OG_IMAGE,
   OG_DEFAULTS,
@@ -113,6 +115,9 @@ export default async function BarcodeProductPage({ params }: { params: Params })
           customerCare={customerCareFrom(settings)}
           shippingReturns={shippingReturnsFrom(settings)}
         />
+      </div>
+      <div className="mt-16">
+        <Reviews sku={item.barcode} />
       </div>
       {related.length > 0 && (
         <section className="mt-14" aria-labelledby="related-heading">

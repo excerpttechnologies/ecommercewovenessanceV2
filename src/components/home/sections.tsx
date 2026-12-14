@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { LatestReviews } from "./latest-reviews";
 import { Award, Truck, ShieldCheck, RotateCcw, Star, Mail, Phone, CircleHelp, ArrowRight, ChevronRight, Clock, MapPin, Instagram } from "lucide-react";
 import type { BarcodeProduct, CategoryNode, ProductCard } from "@/domain/types";
 import type { BannerDoc, TestimonialDoc } from "@/models/web/content.models";
@@ -221,14 +222,27 @@ export function LifestyleBanners({ banners }: { banners: BannerDoc[] }) {
   );
 }
 
-export function Testimonials({ items, title, subtitle }: { items: TestimonialDoc[]; title?: string | null; subtitle?: string | null }) {
-  if (!items.length) return null;
-  const cards: TestimonialCard[] = items.map((t) => ({ id: String(t._id), name: t.name, city: t.city, rating: t.rating, text: t.text, image: t.image }));
+export function Testimonials({
+  items,
+  title,
+  subtitle,
+}: {
+  items: TestimonialDoc[];
+  title?: string | null;
+  subtitle?: string | null;
+}) {
   return (
     <PetalBackdrop className="bg-white/60" band={false}>
       <Wrap className="relative py-12">
-        <OrnateHeading title={title ?? "From our customers"} subtitle={subtitle ?? "Real stories. Timeless love. From saree lovers across the world."} />
-        <TestimonialCarousel items={cards} />
+        <OrnateHeading
+          title={title ?? "From our customers"}
+          subtitle={
+            subtitle ??
+            "Real stories. Timeless love. From saree lovers across the world."
+          }
+        />
+
+        <LatestReviews />
       </Wrap>
     </PetalBackdrop>
   );

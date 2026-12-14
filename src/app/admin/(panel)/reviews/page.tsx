@@ -1,102 +1,299 @@
+
 "use client";
 
-import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Input } from "@/components/ui/input";
-import { PageHeader, Pager, Stat, Table } from "@/components/admin/table";
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/hooks/api";
 
-interface ReviewedProduct {
-  _id: string;
-  itemCode: string;
-  productName: string;
-  averageRating: number;
-  totalReviews: number;
-  verifiedPurchaseReviews: number;
-}
+type ReviewStatus = "pending" | "approved" | "rejected" | "all";
 
-interface ReviewSummary {
-  totalItems: number;
-  reviewsEnabledItems: number;
-  productsWithReviews: number;
-  totalReviews: number;
-  verifiedPurchaseReviews: number;
-  averageRating: number;
-}
+type Review = {
+  id: string;
+  sku: string;
+  customerName: string;
+  rating: number;
+  title: string;
+  body: string;
+  status: Exclude<ReviewStatus, "all">;
+  isVerifiedPurchase: boolean;
+  createdAt: string;
+};
+
+type ReviewMeta = {
+  total: number;
+  page: number;
+  limit: number;
+  pages: number;
+  summary: {
+    pending: number;
+    approved: number;
+    rejected: number;
+  };
+  source?: string;
+};
 
 export default function ReviewsPage() {
+  const [status, setStatus] = useState<ReviewStatus>("pending");
   const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
 
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearch(search.trim());
-      setPage(1);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [search]);
+  const queryClient = useQueryClient();
+  const normalizedSearch = search.trim();
 
-  const query = new URLSearchParams({
+  const params = new URLSearchParams({
+    status,
     page: String(page),
-    limit: "50",
-    ...(debouncedSearch ? { q: debouncedSearch } : {}),
+    limit: "20",
+    ...(normalizedSearch ? { q: normalizedSearch } : {}),
   });
-  const reviews = useQuery({
-    queryKey: ["admin", "reviews", query.toString()],
-    queryFn: () => api<ReviewedProduct[]>(`/api/v1/admin/reviews?${query.toString()}`),
+
+  const query = useQuery({
+    queryKey: ["admin", "customer-reviews", status, normalizedSearch, page],
+    queryFn: () =>
+      api<Review[]>(`/api/v1/admin/reviews?${params.toString()}`),
   });
-  const summary = reviews.data?.meta?.summary as ReviewSummary | undefined;
-  const metadata = reviews.data?.meta as { pages?: number } | undefined;
+
+  const meta = query.data?.meta as ReviewMeta | undefined;
+  const items = query.data?.data ?? [];
+  const summary = meta?.summary;
+
+  const invalidateReviews = () =>
+    queryClient.invalidateQueries({
+      queryKey: ["admin", "customer-reviews"],
+    });
+
+  const updateReview = useMutation({
+    mutationFn: ({
+      id,
+      nextStatus,
+    }: {
+      id: string;
+      nextStatus: Exclude<ReviewStatus, "all">;
+    }) =>
+      api(`/api/v1/admin/reviews/${id}`, {
+        method: "PATCH",
+        json: { status: nextStatus },
+      }),
+    onSuccess: invalidateReviews,
+  });
+
+  const deleteReview = useMutation({
+    mutationFn: (id: string) =>
+      api(`/api/v1/admin/reviews/${id}`, {
+        method: "DELETE",
+      }),
+    onSuccess: invalidateReviews,
+  });
+
+  const busy = updateReview.isPending || deleteReview.isPending;
 
   return (
-    <div>
-      <PageHeader title="Reviews" />
-      <p className="mb-4 rounded-sm border border-line bg-ivory/60 p-3 text-xs text-muted">
-        Live product review summaries from RetailERP. RetailERP does not provide individual customer review records.
-      </p>
-      {reviews.isError && (
-        <p role="alert" className="mb-4 rounded-sm border border-red-200 bg-red-50 p-3 text-sm text-red-800">
-          Could not load review data from RetailERP: {(reviews.error as Error).message}
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-2xl font-semibold">Customer Reviews</h1>
+        <p className="mt-1 text-sm text-muted">
+          Review and moderate customer-submitted product reviews.
         </p>
-      )}
-      <div className="mb-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="ERP items" value={summary?.totalItems ?? (reviews.isLoading ? "…" : "—")} />
-        <Stat label="Reviews enabled" value={summary?.reviewsEnabledItems ?? (reviews.isLoading ? "…" : "—")} />
-        <Stat label="Products with reviews" value={summary?.productsWithReviews ?? (reviews.isLoading ? "…" : "—")} />
-        <Stat label="Reviews recorded" value={summary?.totalReviews ?? (reviews.isLoading ? "…" : "—")} />
       </div>
-      <div className="mb-3 flex flex-wrap gap-2">
-        <Input
-          aria-label="Search ERP review summaries"
-          placeholder="Search item code or product..."
+
+      {/* Summary */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { label: "Pending", value: summary?.pending ?? 0 },
+          { label: "Approved", value: summary?.approved ?? 0 },
+          { label: "Rejected", value: summary?.rejected ?? 0 },
+          { label: "Total Reviews", value: meta?.total ?? 0 },
+        ].map((item) => (
+          <div
+            key={item.label}
+            className="rounded-sm border border-line bg-white p-4"
+          >
+            <p className="text-xs text-muted">{item.label}</p>
+            <p className="mt-2 text-2xl font-semibold">{item.value}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Search and filter */}
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <input
           value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className="min-w-[240px] flex-1"
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
+          placeholder="Search SKU, customer or review..."
+          className="min-w-0 flex-1 rounded-sm border border-line bg-white px-3 py-2 text-sm"
         />
+
+        <select
+          value={status}
+          onChange={(e) => {
+            setStatus(e.target.value as ReviewStatus);
+            setPage(1);
+          }}
+          className="rounded-sm border border-line bg-white px-3 py-2 text-sm"
+        >
+          <option value="pending">Pending</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+          <option value="all">All reviews</option>
+        </select>
       </div>
-      <Table
-        rows={reviews.data?.data ?? []}
-        loading={reviews.isLoading}
-        loadingText="Loading live ERP review data..."
-        empty={summary?.totalReviews
-          ? "No reviewed products match this search."
-          : "RetailERP currently has no individual product reviews recorded."}
-        columns={[
-          { key: "itemCode", label: "Item code", className: "font-mono text-xs" },
-          { key: "productName", label: "Product" },
-          { key: "averageRating", label: "Average rating", render: (product) => product.totalReviews ? `${product.averageRating.toFixed(1)} / 5` : "—" },
-          { key: "totalReviews", label: "Reviews" },
-          { key: "verifiedPurchaseReviews", label: "Verified purchases" },
-        ]}
-      />
-      <Pager page={page} pages={metadata?.pages ?? 1} onChange={setPage} />
-      {summary && (
-        <p className="mt-3 text-xs text-muted">
-          {summary.verifiedPurchaseReviews.toLocaleString("en-IN")} verified purchases
-          {summary.totalReviews > 0 && ` · average rating ${summary.averageRating.toFixed(1)} / 5`}
+
+      {/* Errors */}
+      {(query.isError || updateReview.isError || deleteReview.isError) && (
+        <p
+          role="alert"
+          className="rounded-sm border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+        >
+          {query.isError
+            ? `Could not load reviews: ${(query.error as Error).message}`
+            : updateReview.isError
+              ? `Update failed: ${(updateReview.error as Error).message}`
+              : `Delete failed: ${(deleteReview.error as Error).message}`}
         </p>
       )}
+
+      {/* Reviews */}
+      {query.isLoading ? (
+        <p className="py-10 text-center text-sm text-muted">
+          Loading customer reviews...
+        </p>
+      ) : items.length === 0 ? (
+        <div className="rounded-sm border border-line p-10 text-center text-sm text-muted">
+          No customer reviews found.
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {items.map((review) => (
+            <article
+              key={review.id}
+              className="rounded-sm border border-line bg-white p-4 sm:p-5"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="font-medium">{review.customerName}</p>
+                  <p className="mt-1 text-xs text-muted">
+                    SKU: {review.sku} ·{" "}
+                    {new Date(review.createdAt).toLocaleString("en-IN")}
+                  </p>
+                </div>
+
+                <div className="text-right">
+                  <p className="font-medium text-amber-600">
+                    {"★".repeat(Math.max(0, Math.min(5, review.rating)))}
+                    {"☆".repeat(
+                      5 - Math.max(0, Math.min(5, review.rating))
+                    )}
+                  </p>
+                  <span className="text-xs capitalize text-muted">
+                    {review.status}
+                  </span>
+                </div>
+              </div>
+
+              {review.isVerifiedPurchase && (
+                <p className="mt-2 text-xs font-medium text-green-700">
+                  ✓ Verified purchase
+                </p>
+              )}
+
+              {review.title && (
+                <h3 className="mt-3 font-medium">{review.title}</h3>
+              )}
+
+              <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-muted">
+                {review.body}
+              </p>
+
+              <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
+                {review.status !== "approved" && (
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      updateReview.mutate({
+                        id: review.id,
+                        nextStatus: "approved",
+                      })
+                    }
+                    className="rounded-sm bg-green-700 px-3 py-2 text-xs font-medium text-white disabled:opacity-50"
+                  >
+                    Approve
+                  </button>
+                )}
+
+                {review.status !== "rejected" && (
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      updateReview.mutate({
+                        id: review.id,
+                        nextStatus: "rejected",
+                      })
+                    }
+                    className="rounded-sm border border-red-300 px-3 py-2 text-xs font-medium text-red-700 disabled:opacity-50"
+                  >
+                    Reject
+                  </button>
+                )}
+
+                {review.status !== "pending" && (
+                  <button
+                    disabled={busy}
+                    onClick={() =>
+                      updateReview.mutate({
+                        id: review.id,
+                        nextStatus: "pending",
+                      })
+                    }
+                    className="rounded-sm border border-line px-3 py-2 text-xs disabled:opacity-50"
+                  >
+                    Return to pending
+                  </button>
+                )}
+
+                <button
+                  disabled={busy}
+                  onClick={() => {
+                    if (window.confirm("Permanently delete this review?")) {
+                      deleteReview.mutate(review.id);
+                    }
+                  }}
+                  className="ml-auto rounded-sm border border-red-300 px-3 py-2 text-xs text-red-700 disabled:opacity-50"
+                >
+                  Delete
+                </button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
+
+      {/* Pagination */}
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <p className="text-muted">
+          Page {page} of {meta?.pages ?? 1}
+        </p>
+
+        <div className="flex gap-2">
+          <button
+            disabled={page <= 1 || query.isFetching}
+            onClick={() => setPage((p) => p - 1)}
+            className="rounded-sm border border-line px-3 py-2 disabled:opacity-40"
+          >
+            Previous
+          </button>
+
+          <button
+            disabled={page >= (meta?.pages ?? 1) || query.isFetching}
+            onClick={() => setPage((p) => p + 1)}
+            className="rounded-sm border border-line px-3 py-2 disabled:opacity-40"
+          >
+            Next
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

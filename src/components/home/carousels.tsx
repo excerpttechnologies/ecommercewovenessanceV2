@@ -475,16 +475,15 @@ export function TestimonialCarousel({
 
               <div className="flex items-center gap-4">
                 {t.image ? (
-                  <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full ring-4 ring-maroon/10">
-                    <Image
-                      src={t.image}
-                      alt=""
-                      fill
-                      unoptimized={isRemoteImageSource(t.image)}
-                      sizes="48px"
-                      className="object-cover"
-                    />
-                  </span>
+                  <span
+  className="relative flex h-12 w-12 shrink-0 items-center justify-center
+    overflow-hidden rounded-full bg-[#c81767]
+    text-xl font-semibold text-white
+    ring-4 ring-[#f8dce8]"
+  aria-label={`Avatar for ${t.name}`}
+>
+  {t.name?.trim().charAt(0).toUpperCase() || "?"}
+</span>
                 ) : (
                   <span
                     className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-maroon to-gold font-display text-xl text-white ring-4 ring-maroon/10"
