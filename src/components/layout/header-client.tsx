@@ -1363,7 +1363,7 @@ import {
   Package,
   Search,
   ShoppingCart,
-  Tag,
+  Sparkles,
   Truck,
   X,
 } from "lucide-react";
@@ -1657,17 +1657,17 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
   // Announcement bar.
   const barItems: AnnouncementItem[] = [
     {
-      key: "offer",
-      icon: Tag,
+      key: "new-arrivals",
+      icon: Sparkles,
       content: (
         <Link
           href="/new-arrivals"
           data-nav-label="New Arrivals"
           className="flex items-center gap-2 font-semibold text-white hover:opacity-90"
         >
-          Welcome Offer: Flat 10% OFF on your first order &bull; Code
+          Handwoven Pure Silk Sarees &amp; Fabrics &bull; Explore
           <span className="rounded-md bg-white px-2.5 py-0.5 text-xs font-bold tracking-wide text-[#a01046]">
-            WELCOME10
+            New Arrivals
           </span>
         </Link>
       ),
