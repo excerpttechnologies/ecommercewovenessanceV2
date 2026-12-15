@@ -14,7 +14,7 @@ import { revalidatePath } from "next/cache";
 import { invalidateCachePrefixes } from "@/lib/cache";
 import { invalidateProductMetaCache } from "@/lib/product-meta-cache";
 
-/** ERP catalog, label-id scopes, homepage sections, facets and filter chips. */
+/** ERP catalog, label-id scopes, homepage sections, facets, lists, product slugs and filter chips. */
 const CATALOG_PREFIXES = [
   "erp:catalog:",
   "erp:label-ids:",
@@ -24,6 +24,8 @@ const CATALOG_PREFIXES = [
   "erp:filter-chips:",
   "erp:filter-config:",
   "erp:series:",
+  "erp:slug:",
+  "erp:list:",
 ] as const;
 
 /** Website-owned chrome: settings, menu, banners, homepage layout, CMS pages, testimonials. */
@@ -64,6 +66,7 @@ export function revalidateStorefront() {
   try {
     revalidatePath("/", "layout");
     revalidatePath("/collections", "layout");
+    revalidatePath("/products", "layout");
     revalidatePath("/sitemap.xml");
   } catch {}
 }

@@ -144,14 +144,18 @@ export async function markPaymentFailed(gatewayOrderId: string, reason?: string)
 
 /**
  * abandonPendingOrder(gatewayOrderId) — the customer closed the Razorpay window.
- * Cancels the unpaid order and hands its reserved stock back (RELEASE movement), so the
- * units are sellable again straight away.
+ * Cancels the unpaid order (whether still Pending or marked Failed by a webhook) and hands
+ * its reserved stock back (RELEASE movement), so the units are sellable again straight away.
  */
 export async function abandonPendingOrder(gatewayOrderId: string) {
   const now = new Date();
   const abandoned = await (await orders())
     .findOneAndUpdate(
-      { paymentGatewayOrderId: gatewayOrderId, paymentStatus: "Pending" },
+      {
+        paymentGatewayOrderId: gatewayOrderId,
+        paymentStatus: { $in: ["Pending", "Failed"] },
+        orderStatus: "Placed",
+      },
       {
         $set: { paymentStatus: "Failed", orderStatus: "Cancelled" },
         $push: { statusHistory: { status: "Cancelled", note: "Payment window closed without payment", by: "customer", at: now } },
@@ -165,4 +169,86 @@ export async function abandonPendingOrder(gatewayOrderId: string) {
   } catch (error) {
     console.error("[inventory] could not release stock for abandoned order", abandoned.orderNo, error);
   }
+}
+
+const DEFAULT_HOLD_TTL_MS = 30 * 60_000;
+const REAPER_INTERVAL_MS = 60_000;
+let lastReaperRunAt = 0;
+let reaperInflight: Promise<number> | null = null;
+
+/**
+ * Cancel unpaid Razorpay orders whose checkout hold is older than `maxAgeMs` (e.g. customer
+ * closed the tab or payment failed without triggering modal dismiss) and release their stock.
+ */
+export async function releaseExpiredOnlineHolds(maxAgeMs = DEFAULT_HOLD_TTL_MS): Promise<number> {
+  const cutoff = new Date(Date.now() - Math.max(60_000, maxAgeMs));
+  const M = await orders();
+  const stale = await M.find(
+    {
+      paymentMode: "RAZORPAY",
+      orderStatus: "Placed",
+      paymentStatus: { $in: ["Pending", "Failed"] },
+      "inventory.status": "Reserved",
+      createdAt: { $lte: cutoff },
+    },
+    { orderNo: 1 },
+  )
+    .sort({ createdAt: 1 })
+    .limit(20)
+    .lean<AnyDoc[]>();
+
+  let released = 0;
+  for (const row of stale) {
+    const orderNo = String(row.orderNo ?? "");
+    if (!orderNo) continue;
+    const now = new Date();
+    const cancelled = await M.findOneAndUpdate(
+      {
+        orderNo,
+        orderStatus: "Placed",
+        paymentStatus: { $in: ["Pending", "Failed"] },
+        "inventory.status": "Reserved",
+      },
+      {
+        $set: { paymentStatus: "Failed", orderStatus: "Cancelled" },
+        $push: {
+          statusHistory: {
+            status: "Cancelled",
+            note: "Expired unpaid online checkout",
+            by: "system",
+            at: now,
+          },
+        },
+      },
+      { new: true },
+    ).lean<AnyDoc>();
+    if (!cancelled) continue;
+    try {
+      const res = await releaseOrderInventory(orderNo, { trigger: "payment_expired", by: "system" });
+      if (res.changed) released++;
+    } catch (error) {
+      console.error("[inventory] could not release expired hold for", orderNo, error);
+    }
+  }
+  return released;
+}
+
+/** Throttled background cleanup called before reading committed stock (at most once per minute). */
+export async function maybeReleaseExpiredOnlineHolds(): Promise<void> {
+  const now = Date.now();
+  if (reaperInflight) {
+    await reaperInflight;
+    return;
+  }
+  if (now - lastReaperRunAt < REAPER_INTERVAL_MS) return;
+  lastReaperRunAt = now;
+  reaperInflight = releaseExpiredOnlineHolds()
+    .catch((error) => {
+      console.warn("[inventory] expired hold check failed", error instanceof Error ? error.message : error);
+      return 0;
+    })
+    .finally(() => {
+      reaperInflight = null;
+    });
+  await reaperInflight;
 }

@@ -10,6 +10,7 @@ import { CartModel, CouponModel, WishlistModel } from "@/models/web/commerce.mod
 import { getBarcodeLabels, getMasterData, getSite } from "@/repositories";
 import { barcodeProductToProduct, isDecimalUnit, stockStatus } from "@/lib/erp-mapping";
 import { committedStockByBarcode } from "@/lib/inventory/order-inventory";
+import { maybeReleaseExpiredOnlineHolds } from "@/lib/order-payments";
 import type { Product } from "@/domain/types";
 
 export interface CartView {
@@ -33,6 +34,7 @@ async function getBarcodeProduct(sku: string) {
  */
 export async function applyHeldStock(products: Product[]): Promise<Product[]> {
   if (!products.length) return products;
+  await maybeReleaseExpiredOnlineHolds().catch(() => undefined);
   const keys = products.flatMap((product) => [product.sku, product.barcode ?? ""]).filter(Boolean);
   const held = await committedStockByBarcode(keys);
   return products.map((product) => {

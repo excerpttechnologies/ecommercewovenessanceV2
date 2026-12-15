@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
 import { notFound } from "next/navigation";
 import type { BarcodeProduct } from "@/domain/types";
 import { getMasterData } from "@/repositories";
@@ -26,7 +26,7 @@ type ProductPageProps = {
 };
 
 export async function generateMetadata({ params, searchParams }: ProductPageProps): Promise<Metadata> {
-  const raw = await getMasterData().products.getBySlug((await params).slug);
+  const raw = await getMasterData().products.getBySlug((await params).slug, { skipCache: true });
   const p = raw ? (await applyHeldStock([raw]))[0] : null;
   if (!p || p.stock.qty <= 0) {
     const query = await searchParams;
@@ -50,7 +50,7 @@ export async function generateMetadata({ params, searchParams }: ProductPageProp
 
 export default async function ProductPage({ params, searchParams }: ProductPageProps) {
   const master = getMasterData();
-  const rawProduct = await master.products.getBySlug((await params).slug);
+  const rawProduct = await master.products.getBySlug((await params).slug, { skipCache: true });
   const product = rawProduct ? (await applyHeldStock([rawProduct]))[0] : null;
   if (!product || product.stock.qty <= 0) {
     if (product) notFound();

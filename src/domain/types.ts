@@ -488,6 +488,8 @@ export interface OrderInventoryAllocation {
   onHand?: number;
   /** Units left on that label once every line of the order was allocated. */
   availableStockAfter?: number;
+  /** True when ERP barcodeLabel was already decremented and the temporary website hold was released. */
+  erpDeducted?: boolean;
 }
 
 export interface OrderInventoryLine {

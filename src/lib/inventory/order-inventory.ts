@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Types, type Model } from "mongoose";
 import { getErpConnection, getErpWriteConnection, getWebConnection, toObjectIdOrString } from "@/lib/db";
+import { invalidateProductCaches } from "@/lib/cache-invalidation";
 import { BARCODE_LABEL_FIELDS as B, ERP_BARCODE_COLLECTIONS, toNum, toStr } from "@/lib/erp-mapping";
 import { OrderModel } from "@/models/erp/order.model";
 import {
@@ -19,16 +20,15 @@ import type { InventoryProcessingStatus, OrderInventoryLine } from "@/domain/typ
  *   - `barcodeLabel.qtyNum` + `status: "IN_STOCK"`  → per label / batch units the storefront sells
  *   - `items.inventory.availableStock|currentStock` → the ERP's own item roll-up (Admin → Inventory)
  *
- * The ERP database is read-only for this app (see models/_util.ts `readOnlyGuard` and the
- * secondaryPreferred ERP connection), so a website sale never edits ERP documents. Instead it
- * records a commitment:
+ * Website inventory state uses two web collections plus authoritative ERP updates on sale:
  *
  *   stockMovements           append-only ledger, one row per order line + label
- *   inventoryCommitments     one atomic counter per label (committed units)
+ *   inventoryCommitments     temporary hold counter per label while an unpaid online order is Reserved
  *
- * Effective availability = ERP units on hand − committed units. That number is what the cart and
- * checkout enforce, so the storefront reflects a sale while the ERP's own record is untouched
- * (and corrected later by the ERP's normal sales/GRC flow).
+ * Effective availability = ERP units on hand − committed units. While an online checkout is awaiting
+ * payment (`reserve`), units stay in `inventoryCommitments`. Once the sale is paid/confirmed (`deduct`),
+ * ERP `barcodeLabel` is decremented (`ECOM_OUT`) and the temporary `inventoryCommitments` hold is
+ * immediately released so sold units are never subtracted twice.
  *
  * Idempotency: `inventory.processingKey` on the order is the order-level processing identifier and
  * every movement carries a unique `idempotencyKey`, so a retried or concurrent call can never
@@ -143,6 +143,7 @@ interface PlannedAllocation {
   qty: number;
   onHand?: number;
   availableStockAfter?: number;
+  erpDeducted?: boolean;
 }
 
 /** Units a single label holds. qtyNum is numeric and preferred; the string `qty` is the fallback. */
@@ -205,6 +206,7 @@ async function commitmentMap(keys: string[]): Promise<Map<string, number>> {
  */
 async function claimUnits(Commitments: Model<AnyDoc>, label: AllocatableLabel, qty: number): Promise<boolean> {
   const key = label.id;
+  const cleanQty = round(qty);
   try {
     // Two concurrent first-time claims can both try to create the counter; the loser just retries
     // the conditional update below instead of failing the order.
@@ -217,9 +219,9 @@ async function claimUnits(Commitments: Model<AnyDoc>, label: AllocatableLabel, q
     if ((error as { code?: number }).code !== 11000) throw error;
   }
   const updated = await Commitments.findOneAndUpdate(
-    { _id: key, committed: { $lte: round(label.unitsOnHand - qty) } },
+    { _id: key, committed: { $lte: round(label.unitsOnHand - cleanQty) } },
     {
-      $inc: { committed: qty },
+      $inc: { committed: cleanQty },
       $set: {
         barcode: label.barcode,
         barcodeLabelId: key,
@@ -235,12 +237,14 @@ async function claimUnits(Commitments: Model<AnyDoc>, label: AllocatableLabel, q
 }
 
 async function releaseUnits(Commitments: Model<AnyDoc>, key: string, qty: number): Promise<boolean> {
+  const cleanQty = round(qty);
+  if (cleanQty <= 0) return false;
   const result = await Commitments.updateOne(
-    { _id: key, committed: { $gte: qty } },
-    { $inc: { committed: -qty }, $set: { updatedAt: new Date() } },
+    { _id: key, committed: { $gte: cleanQty } },
+    { $inc: { committed: -cleanQty }, $set: { updatedAt: new Date() } },
   );
   if (!result.matchedCount) {
-    console.warn(`[inventory] commitment ${key} held less than ${qty}; nothing released`);
+    console.warn(`[inventory] commitment ${key} held less than ${cleanQty}; nothing released`);
     return false;
   }
   return true;
@@ -342,6 +346,7 @@ export async function processOrderInventory(
   const reuseHold = kind === "deduct" && previous === "Reserved" && existingLines.length > 0;
 
   const claimedUnits: { key: string; qty: number }[] = [];
+  const deductReleasedUnits: { key: string; qty: number }[] = [];
   const writtenKeys: string[] = [];
   let supersededAt: Date | null = null;
 
@@ -417,64 +422,10 @@ export async function processOrderInventory(
       finalCommitted = pending;
     }
 
-    const lines: OrderInventoryLine[] = plannedByLine.map(({ line, allocations }) => ({
-      index: line.index,
-      sku: line.sku,
-      name: line.name,
-      qty: line.qty,
-      availableStockAfter: allocations.length
-        ? Math.min(
-            ...allocations.map((allocation) =>
-              finalCommitted
-                ? round((allocation.onHand ?? 0) - (finalCommitted.get(allocation.labelId) ?? 0))
-                : (allocation.availableStockAfter ?? 0),
-            ),
-          )
-        : null,
-      allocations: allocations.map((allocation) => ({
-        barcodeLabelId: allocation.labelId,
-        barcode: allocation.barcode,
-        itemCode: allocation.itemCode,
-        companyId: allocation.companyId,
-        uom: allocation.uom,
-        qty: allocation.qty,
-        onHand: allocation.onHand,
-        availableStockAfter: finalCommitted
-          ? round((allocation.onHand ?? 0) - (finalCommitted.get(allocation.labelId) ?? 0))
-          : allocation.availableStockAfter,
-      })),
-    }));
-
     const now = new Date();
     const fy = financialYear(before.createdAt ? new Date(before.createdAt) : now);
     const movementType: StockMovementType = kind === "reserve" ? "RESERVE" : "DEDUCT";
     const direction: StockMovementDirection = "OUT";
-
-    const movements = plannedByLine.flatMap(({ line, allocations }) =>
-      allocations.map((allocation) => ({
-        idempotencyKey: `${orderNo}:${line.index}:${allocation.labelId}:${movementType}`,
-        movementType,
-        direction,
-        status: "POSTED",
-        source: "web_order",
-        orderNo,
-        orderId: claimed._id,
-        orderItemIndex: line.index,
-        sku: line.sku,
-        productId: line.productId,
-        barcode: allocation.barcode,
-        barcodeLabelId: allocation.labelId,
-        qty: allocation.qty,
-        uom: allocation.uom,
-        companyId: allocation.companyId,
-        financialYear: fy,
-        onHandAfter: allocation.availableStockAfter,
-        referenceType: "order",
-        referenceNo: orderNo,
-        createdBy: options.by ?? "system",
-        createdAt: now,
-      })),
-    );
 
     if (kind === "deduct") {
       // The hold becomes the sale: keep the RESERVE row for the audit trail, stop counting it.
@@ -493,6 +444,7 @@ export async function processOrderInventory(
 
           for (const { allocations } of plannedByLine) {
             for (const allocation of allocations) {
+              allocation.erpDeducted = false;
               const labelId = toObjectIdOrString(allocation.labelId);
               const labelDoc = await findErpDoc(erpLabels, { _id: labelId });
               if (!labelDoc) continue;
@@ -533,6 +485,23 @@ export async function processOrderInventory(
               });
 
               if (res.matchedCount > 0) {
+                allocation.erpDeducted = true;
+                // ERP barcodeLabel now reflects the reduced physical quantity; release the
+                // temporary website hold immediately so available stock is never double-subtracted.
+                if (await releaseUnits(Commitments, allocation.labelId, sold)) {
+                  deductReleasedUnits.push({ key: allocation.labelId, qty: sold });
+                }
+                if (finalCommitted) {
+                  finalCommitted.set(
+                    allocation.labelId,
+                    Math.max(0, round((finalCommitted.get(allocation.labelId) ?? 0) - sold)),
+                  );
+                }
+                allocation.onHand = left;
+                allocation.availableStockAfter = finalCommitted
+                  ? Math.max(0, round(left - (finalCommitted.get(allocation.labelId) ?? 0)))
+                  : left;
+
                 const labelLocId = labelDoc.currentLocationId || labelDoc.locationId;
                 const labelBizId = labelDoc.currentBusinessId || labelDoc.businessId;
                 const erpMovementDoc = {
@@ -577,6 +546,67 @@ export async function processOrderInventory(
         console.error("[inventory] ERP stock deduction error", erpError);
       }
     }
+
+    const lines: OrderInventoryLine[] = plannedByLine.map(({ line, allocations }) => ({
+      index: line.index,
+      sku: line.sku,
+      name: line.name,
+      qty: line.qty,
+      availableStockAfter: allocations.length
+        ? Math.min(
+            ...allocations.map((allocation) =>
+              allocation.availableStockAfter != null
+                ? allocation.availableStockAfter
+                : finalCommitted
+                  ? round((allocation.onHand ?? 0) - (finalCommitted.get(allocation.labelId) ?? 0))
+                  : 0,
+            ),
+          )
+        : null,
+      allocations: allocations.map((allocation) => ({
+        barcodeLabelId: allocation.labelId,
+        barcode: allocation.barcode,
+        itemCode: allocation.itemCode,
+        companyId: allocation.companyId,
+        uom: allocation.uom,
+        qty: allocation.qty,
+        onHand: allocation.onHand,
+        availableStockAfter:
+          allocation.availableStockAfter != null
+            ? allocation.availableStockAfter
+            : finalCommitted
+              ? round((allocation.onHand ?? 0) - (finalCommitted.get(allocation.labelId) ?? 0))
+              : allocation.availableStockAfter,
+        ...(kind === "deduct" ? { erpDeducted: Boolean(allocation.erpDeducted) } : {}),
+      })),
+    }));
+
+    const movements = plannedByLine.flatMap(({ line, allocations }) =>
+      allocations.map((allocation) => ({
+        idempotencyKey: `${orderNo}:${line.index}:${allocation.labelId}:${movementType}`,
+        movementType,
+        direction,
+        status: "POSTED",
+        source: "web_order",
+        orderNo,
+        orderId: claimed._id,
+        orderItemIndex: line.index,
+        sku: line.sku,
+        productId: line.productId,
+        barcode: allocation.barcode,
+        barcodeLabelId: allocation.labelId,
+        qty: allocation.qty,
+        uom: allocation.uom,
+        companyId: allocation.companyId,
+        financialYear: fy,
+        onHandAfter: allocation.availableStockAfter,
+        referenceType: "order",
+        referenceNo: orderNo,
+        createdBy: options.by ?? "system",
+        createdAt: now,
+      })),
+    );
+
     await insertMovements(Movements, movements);
     writtenKeys.push(...movements.map((movement) => movement.idempotencyKey));
 
@@ -595,6 +625,8 @@ export async function processOrderInventory(
       },
     );
 
+    invalidateProductCaches();
+
     return { orderNo, status: kind === "reserve" ? "Reserved" : "Deducted", changed: true, lines };
   } catch (error) {
     // Full unwind: drop the ledger rows we wrote, un-supersede the hold, give the units back,
@@ -606,6 +638,12 @@ export async function processOrderInventory(
       await Movements.updateMany(
         { orderNo, movementType: "RESERVE", status: "SUPERSEDED", supersededAt },
         { $set: { status: "POSTED" }, $unset: { supersededAt: "" } },
+      ).catch(() => undefined);
+    }
+    for (const unit of [...deductReleasedUnits].reverse()) {
+      await Commitments.updateOne(
+        { _id: unit.key },
+        { $inc: { committed: unit.qty }, $set: { updatedAt: new Date() } },
       ).catch(() => undefined);
     }
     for (const unit of [...claimedUnits].reverse()) {
@@ -691,28 +729,40 @@ export async function releaseOrderInventory(
       })),
     );
 
-    for (const line of lines) {
-      for (const allocation of line.allocations ?? []) {
-        const key = String(allocation.barcodeLabelId);
-        if (await releaseUnits(Commitments, key, allocation.qty)) releasedUnits.push({ key, qty: allocation.qty });
-      }
-    }
     if (previous === "Reserved") {
+      for (const line of lines) {
+        for (const allocation of line.allocations ?? []) {
+          const key = String(allocation.barcodeLabelId);
+          if (await releaseUnits(Commitments, key, allocation.qty)) releasedUnits.push({ key, qty: allocation.qty });
+        }
+      }
       const result = await Movements.updateMany(
         { orderNo, movementType: "RESERVE", status: "POSTED" },
         { $set: { status: "RELEASED", releasedAt: now } },
       );
       reserveReleased = result.modifiedCount > 0;
     } else if (previous === "Deducted") {
+      // Only allocations whose ERP stock was NOT deducted still hold an entry in inventoryCommitments.
+      const erpRestorations: typeof lines[number]["allocations"] = [];
+      for (const line of lines) {
+        for (const allocation of line.allocations ?? []) {
+          if (allocation.erpDeducted === false) {
+            const key = String(allocation.barcodeLabelId);
+            if (await releaseUnits(Commitments, key, allocation.qty)) releasedUnits.push({ key, qty: allocation.qty });
+          } else {
+            erpRestorations.push(allocation);
+          }
+        }
+      }
       // Authoritative ERP Inventory Restoration (grooretailerp1)
-      try {
-        const erpConn = await getErpWriteConnection();
-        if (erpConn.db) {
-          const erpLabels = erpConn.db.collection(ERP_BARCODE_COLLECTIONS.labels);
-          const erpMovements = erpConn.db.collection("stockmovement");
+      if (erpRestorations.length) {
+        try {
+          const erpConn = await getErpWriteConnection();
+          if (erpConn.db) {
+            const erpLabels = erpConn.db.collection(ERP_BARCODE_COLLECTIONS.labels);
+            const erpMovements = erpConn.db.collection("stockmovement");
 
-          for (const line of lines) {
-            for (const allocation of line.allocations ?? []) {
+            for (const allocation of erpRestorations) {
               const labelId = toObjectIdOrString(String(allocation.barcodeLabelId));
               const labelDoc = await findErpDoc(erpLabels, { _id: labelId });
               if (!labelDoc) continue;
@@ -783,9 +833,9 @@ export async function releaseOrderInventory(
               });
             }
           }
+        } catch (erpError) {
+          console.error("[inventory] ERP stock restoration error", erpError);
         }
-      } catch (erpError) {
-        console.error("[inventory] ERP stock restoration error", erpError);
       }
     }
     await insertMovements(Movements, movements);
@@ -804,6 +854,8 @@ export async function releaseOrderInventory(
         $unset: { "inventory.processingKey": "", "inventory.lastError": "" },
       },
     );
+
+    invalidateProductCaches();
 
     return { orderNo, status: "Restored", changed: true, lines };
   } catch (error) {
