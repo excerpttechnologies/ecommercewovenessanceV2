@@ -22,7 +22,7 @@ const Settings = z.object({
   supportedCurrencies: z.array(z.string()).optional(),
   defaultStoreId: z.string().nullable().optional(),
   whatsappNumber: z.string().regex(/^\d{10,15}$/).optional(),
-  contact: z.object({ phone: z.string(), email: z.string(), address: z.string(), hours: z.string() }).partial().optional(),
+  contact: z.object({ phone: z.string(), email: z.string(), address: z.string(), hours: z.string(), gstin: z.string().max(20) }).partial().optional(),
   social: z.object({ instagram: z.string(), facebook: z.string(), youtube: z.string() }).partial().optional(),
   seo: z.object({ defaultTitle: z.string(), defaultDescription: z.string(), ogImage: z.string() }).partial().optional(),
   commerce: z.object({ lowStockThreshold: z.number().int().min(0), freeShippingAbove: z.number().min(0), shippingCharge: z.number().min(0), codEnabled: z.boolean(), razorpayEnabled: z.boolean(), serviceablePincodePrefixes: z.array(z.string()), processingDays: z.number().int().min(1).max(30), returnWindowDays: z.number().int().min(1).max(90) }).partial().optional(),

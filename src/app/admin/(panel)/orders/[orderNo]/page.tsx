@@ -185,6 +185,8 @@ export default function OrderDetail() {
   const qc = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [invoiceBusy, setInvoiceBusy] = useState(false);
+  const [invoiceMsg, setInvoiceMsg] = useState<string | null>(null);
 
   const { data: o, error } = useQuery({
     queryKey: ["admin", "order", orderNo],
@@ -212,6 +214,31 @@ export default function OrderDetail() {
       setMsg({ ok: false, text: (e as Error).message });
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** Issue (or reopen) this order's invoice and show the printable preview in a new tab. */
+  async function generateInvoice() {
+    setInvoiceBusy(true);
+    setInvoiceMsg(null);
+    // Opened before the request so the browser treats it as a click-initiated tab.
+    const tab = window.open("", "_blank");
+    try {
+      const res = await fetch(`/api/v1/admin/orders/${orderNo}/invoice`, { method: "POST" });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || j.ok === false) {
+        tab?.close();
+        setInvoiceMsg(j?.error?.message ?? "Could not generate the invoice");
+        return;
+      }
+      const url = j?.data?.url ?? `/admin/invoice/${encodeURIComponent(orderNo)}`;
+      if (tab) tab.location.href = url;
+      else window.open(url, "_blank");
+    } catch (e) {
+      tab?.close();
+      setInvoiceMsg((e as Error).message);
+    } finally {
+      setInvoiceBusy(false);
     }
   }
 
@@ -277,6 +304,17 @@ export default function OrderDetail() {
             <p className="mt-3 mb-1 text-[10px] uppercase tracking-widest text-muted">Ship to</p>
             <p>{a.line1}{a.line2 ? `, ${a.line2}` : ""}<br />{a.city}, {a.state} {a.pincode}<br />{a.phone}</p>
             {o.awbNo && <p className="mt-3 text-xs">AWB: <b>{o.awbNo}</b>{o.courierName ? ` · ${o.courierName}` : ""}</p>}
+          </div>
+
+          <div className="space-y-2 rounded-sm border border-line p-4 text-sm">
+            <p className="text-[10px] uppercase tracking-widest text-muted">Invoice</p>
+            <button className={btnMain} disabled={invoiceBusy} onClick={generateInvoice}>
+              {invoiceBusy ? "Generating…" : "Generate Invoice"}
+            </button>
+            <p className="text-xs text-muted">
+              Opens a printable 80mm invoice in a new tab. Reopening returns the same invoice number.
+            </p>
+            {invoiceMsg && <p role="alert" className="text-xs text-red-700">{invoiceMsg}</p>}
           </div>
 
           {o.isWebsite && (

@@ -43,6 +43,8 @@ export const SiteSettingsSchema = new Schema(
       email: String,
       address: String,
       hours: String,
+      /** Business GSTIN shown on invoices; left blank when not registered. */
+      gstin: String,
     },
     social: { instagram: String, facebook: String, youtube: String },
     seo: {
