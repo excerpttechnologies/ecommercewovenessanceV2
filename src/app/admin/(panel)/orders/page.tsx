@@ -12,8 +12,10 @@ import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Input, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { OrderSubtotal } from "@/components/account/order-subtotal";
+import type { OrderSummary } from "@/lib/order-summary";
 
-type OrderDetail = Order & { customer: Customer | null; staffLinks?: Record<string, string> };
+type OrderDetail = Order & { customer: Customer | null; staffLinks?: Record<string, string>; summary?: OrderSummary };
+type OrderRow = Order & { _id: string; summary?: OrderSummary };
 type OrderFilter = { label: string; status?: string; paymentStatus?: string; countKey?: string };
 
 const ORDER_FILTERS: OrderFilter[] = [
@@ -124,7 +126,7 @@ function OrdersInner() {
           Could not load orders: {(list.error as Error).message}
         </p>
       )}
-      <Table<Order & { _id: string }>
+      <Table<OrderRow>
         rows={(list.data?.data ?? []).map((o) => ({ ...o, _id: o.id }))}
         loading={list.isLoading}
         onRowClick={(o) => router.push(`/admin/orders/${o.orderNo}`)}
@@ -132,7 +134,7 @@ function OrdersInner() {
           { key: "orderNo", label: "Order", render: (o) => <><span className="font-medium">{o.orderNo}</span><span className="block text-xs text-muted">{o.createdAt ? new Date(o.createdAt).toLocaleString("en-IN") : ""}</span></> },
           { key: "customer", label: "Customer", render: (o) => <>{o.shippingAddress.name}<span className="block text-xs text-muted">{o.shippingAddress.phone} · {o.shippingAddress.city}</span></> },
           { key: "items", label: "Items", render: (o) => o.items.reduce((n, i) => n + i.qty, 0) },
-          { key: "netAmount", label: "Total", render: (o) => formatINR(o.netAmount) },
+          { key: "netAmount", label: "Total", render: (o) => formatINR(o.summary?.netAmount ?? o.netAmount) },
           { key: "paymentMode", label: "Payment", render: (o) => <>{o.paymentMode}<span className="block text-xs text-muted">{o.paymentStatus}</span></> },
           { key: "orderStatus", label: "Status", render: (o) => <Badge tone={orderTone(o.orderStatus)}>{o.orderStatus}</Badge> },
           { key: "inventory", label: "Stock", render: (o) => <Badge tone={STOCK_TONE[o.inventory?.status ?? "Pending"] ?? "muted"}>{o.inventory?.status ?? "Pending"}</Badge> },
@@ -190,10 +192,10 @@ function OrderManageModal({ orderNo, onClose }: { orderNo: string; onClose: () =
                       </tr>)}
                     </tbody>
                     <tfoot className="text-sm">
-                      <OrderSubtotal layout="table" subtotal={order.subTotal} gstTotal={order.gstTotal} />
-                      {order.discountTotal > 0 && <tr><td colSpan={3} className="text-right text-muted">Discount</td><td className="text-right">− {formatINR(order.discountTotal)}</td></tr>}
-                      <tr><td colSpan={3} className="text-right text-muted">Shipping</td><td className="text-right">{formatINR(order.shippingCharge)}</td></tr>
-                      <tr className="border-t border-line font-medium"><td colSpan={3} className="pt-2 text-right">Total</td><td className="pt-2 text-right text-maroon">{formatINR(order.netAmount)}</td></tr>
+                      <OrderSubtotal layout="table" subtotal={order.summary?.subTotal ?? order.subTotal} gstTotal={order.summary?.gstTotal ?? order.gstTotal} />
+                      {(order.summary?.discountTotal ?? order.discountTotal) > 0 && <tr><td colSpan={3} className="text-right text-muted">Discount</td><td className="text-right">− {formatINR(order.summary?.discountTotal ?? order.discountTotal)}</td></tr>}
+                      <tr><td colSpan={3} className="text-right text-muted">Shipping</td><td className="text-right">{formatINR(order.summary?.shippingCharge ?? order.shippingCharge)}</td></tr>
+                      <tr className="border-t border-line font-medium"><td colSpan={3} className="pt-2 text-right">Total</td><td className="pt-2 text-right text-maroon">{formatINR(order.summary?.netAmount ?? order.netAmount)}</td></tr>
                     </tfoot>
                   </table>
                 </div>

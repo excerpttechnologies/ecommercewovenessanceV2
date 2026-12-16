@@ -7,6 +7,8 @@ import { getWebConnection } from "@/lib/db";
 import { ORDER_FIELDS as O, mapOrder } from "@/lib/erp-mapping";
 import { OrderModel } from "@/models/erp/order.model";
 import { escapeRegex } from "@/lib/utils";
+import { summariseOrder } from "@/lib/order-summary";
+import { loadGstRates } from "@/lib/invoice/rates";
 import type { AnyDoc } from "@/models/_util";
 
 export const dynamic = "force-dynamic";
@@ -174,7 +176,10 @@ export const GET = handler(async (req: NextRequest) => {
   const erpAll = Object.values(erpCounts).reduce((sum, count) => sum + count, 0);
   const total = webTotal + erpTotal;
 
-  return ok(items, {
+  // One shared money view for the listing, the details page and both invoices, so the GST shown
+  // here is the same GST the tax invoice prints.
+  const gstRates = await loadGstRates(items.flatMap((order) => order.items.map((item) => item.sku)));
+  return ok(items.map((order) => ({ ...order, summary: summariseOrder(order, { gstRates }) })), {
     total,
     page,
     limit,

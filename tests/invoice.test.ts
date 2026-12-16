@@ -1,22 +1,22 @@
 import { describe, expect, it } from "vitest";
 import {
-    financialYear,
     formatInvoiceNo,
     inclusiveGst,
+    invoiceYearCode,
     isIntraState,
     taxBreakdown,
 } from "@/lib/invoice/calculate";
 
 describe("invoice numbering", () => {
     it("uses the Indian financial year (April–March)", () => {
-        expect(financialYear(new Date("2026-12-16"))).toBe("2026-27");
-        expect(financialYear(new Date("2026-03-31"))).toBe("2025-26");
-        expect(financialYear(new Date("2026-04-01"))).toBe("2026-27");
+        expect(invoiceYearCode(new Date("2026-12-16"))).toBe("26");
+        expect(invoiceYearCode(new Date("2026-03-31"))).toBe("25");
+        expect(invoiceYearCode(new Date("2026-04-01"))).toBe("26");
     });
 
     it("formats a sequential number that is separate from the order number", () => {
-        expect(formatInvoiceNo("2026-27", 1)).toBe("WE/INV/2026-27/0001");
-        expect(formatInvoiceNo("2026-27", 1234)).toBe("WE/INV/2026-27/1234");
+        expect(formatInvoiceNo("26", 1)).toBe("ECOM/26/0001");
+        expect(formatInvoiceNo("26", 1234)).toBe("ECOM/26/1234");
     });
 });
 

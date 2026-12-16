@@ -7,6 +7,8 @@ import { mapOrder } from "@/lib/erp-mapping";
 import { OrderModel } from "@/models/erp/order.model";
 import type { AnyDoc } from "@/models/_util";
 import { getOrderWhatsAppNotification } from "@/lib/whatsapp/notifications";
+import { summariseOrder } from "@/lib/order-summary";
+import { loadGstRates } from "@/lib/invoice/rates";
 import { currentStockForLabels, releaseOrderInventory, stockMovementsForOrder } from "@/lib/inventory/order-inventory";
 import type { Customer, Order, OrderInventory } from "@/domain/types";
 
@@ -71,13 +73,16 @@ export const GET = handler(async (_req: NextRequest, ctx: Ctx) => {
   const doc = await Orders.findOne({ orderNo }).lean<AnyDoc>();
   if (doc) {
     const order = mapOrder(doc);
-    const [customer, movements, stock] = await Promise.all([
+    const [customer, movements, stock, gstRates] = await Promise.all([
       loadCustomer(order.customerId),
       stockMovementsForOrder(orderNo),
       inventoryView(order, doc),
+      loadGstRates(order.items.map((item) => item.sku)),
     ]);
     return ok({
       ...order,
+      // Same summary the listing and both invoices use, so the screens cannot disagree.
+      summary: summariseOrder(order, { amountPaid: doc.amountPaid ?? doc.paidAmount ?? 0, gstRates }),
       awbNo: doc.awbNo ?? order.awbNo ?? null,
       courierName: doc.courierName ?? null,
       shiprocketShipmentId: doc.shiprocketShipmentId ?? null,
@@ -102,6 +107,7 @@ export const GET = handler(async (_req: NextRequest, ctx: Ctx) => {
   if (erp) {
     return ok({
       ...erp,
+      summary: summariseOrder(erp),
       customer: null,
       allowedTransitions: [],
       isWebsite: false,

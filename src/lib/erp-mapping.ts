@@ -23,6 +23,7 @@
 
 import { getPath, setPath, slugify } from "./utils";
 import { normalizeOrderShipping } from "./order-shipping";
+import { normalizeGstPercent } from "./gst";
 import type {
   Address,
   BarcodeProduct,
@@ -298,7 +299,11 @@ export function mapBarcodeLabel(raw: any): BarcodeProduct {
     price: optNum(g("retailPrice")),
     offerPrice: offerPrice && offerPrice > 0 ? offerPrice : undefined,
     hsnCode: toStr(g("hsnCode")),
-    gstPercent: optNum(g("gstPercent")),
+    // Some labels store the rate as a fraction (0.05 for 5%).
+    gstPercent: (() => {
+      const rate = optNum(g("gstPercent"));
+      return rate == null ? undefined : normalizeGstPercent(rate);
+    })(),
     status: toStr(g("status")),
     batchType: toStr(g("batchType")),
     grcNo: toStr(g("grcNo")),
@@ -563,7 +568,7 @@ export function mapProduct(raw: any, opts: MapOptions = {}): Product {
       mrp: mrp || sellingPrice,
       sellingPrice,
       discountPercent,
-      gstPercent: toNum(g("gstPercent"), 5),
+      gstPercent: normalizeGstPercent(toNum(g("gstPercent"), 5)),
       hsnCode: toStr(g("hsnCode")),
       currency: "INR",
     },

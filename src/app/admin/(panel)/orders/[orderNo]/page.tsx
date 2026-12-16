@@ -82,6 +82,7 @@ import type { Customer, Order } from "@/domain/types";
 import { api } from "@/hooks/api";
 import { formatINR } from "@/lib/utils";
 import { SHIPPING_STATUS_LABELS } from "@/lib/order-shipping";
+import type { OrderSummary } from "@/lib/order-summary";
 import { PageHeader } from "@/components/admin/table";
 import { OrderTimeline, orderTone } from "@/components/account/order-status";
 import { OrderSubtotal } from "@/components/account/order-subtotal";
@@ -92,6 +93,8 @@ type Detail = Order & {
   allowedTransitions: string[];
   staffLinks?: Record<string, string>;
   isWebsite?: boolean;
+  /** Canonical money view shared with the listing and the invoices. */
+  summary?: OrderSummary;
   stock?: {
     status: string;
     trigger?: string | null;
@@ -217,8 +220,13 @@ export default function OrderDetail() {
     }
   }
 
-  /** Issue (or reopen) this order's invoice and show the printable preview in a new tab. */
-  async function generateInvoice() {
+  /** Open the A4 shipping invoice (parcel copy). It is rebuilt from live shipment data each time. */
+  function generateShippingInvoice() {
+    window.open(`/admin/invoice/${encodeURIComponent(String(orderNo))}/shipping`, "_blank");
+  }
+
+  /** Issue (or reopen) this order's tax invoice and show the printable A4 preview in a new tab. */
+  async function generateTaxInvoice() {
     setInvoiceBusy(true);
     setInvoiceMsg(null);
     // Opened before the request so the browser treats it as a click-initiated tab.
@@ -228,7 +236,7 @@ export default function OrderDetail() {
       const j = await res.json().catch(() => ({}));
       if (!res.ok || j.ok === false) {
         tab?.close();
-        setInvoiceMsg(j?.error?.message ?? "Could not generate the invoice");
+        setInvoiceMsg(j?.error?.message ?? "Could not generate the tax invoice");
         return;
       }
       const url = j?.data?.url ?? `/admin/invoice/${encodeURIComponent(orderNo)}`;
@@ -280,10 +288,10 @@ export default function OrderDetail() {
               {o.items.map((it) => <tr key={it.sku}><td className="py-2">{it.name}<span className="block font-mono text-xs text-muted">Item Code: {it.sku}</span></td><td>{it.qty}</td><td>{formatINR(it.rate)}</td><td className="text-right">{formatINR(it.amount)}</td></tr>)}
             </tbody>
             <tfoot className="text-sm">
-              <OrderSubtotal layout="table" subtotal={o.subTotal} gstTotal={o.gstTotal} />
-              {o.discountTotal > 0 && <tr><td colSpan={3} className="text-right text-muted">Discount</td><td className="text-right">− {formatINR(o.discountTotal)}</td></tr>}
-              <tr><td colSpan={3} className="text-right text-muted">Shipping</td><td className="text-right">{formatINR(o.shippingCharge)}</td></tr>
-              <tr className="font-medium"><td colSpan={3} className="text-right">Total</td><td className="text-right">{formatINR(o.netAmount)}</td></tr>
+              <OrderSubtotal layout="table" subtotal={o.summary?.subTotal ?? o.subTotal} gstTotal={o.summary?.gstTotal ?? o.gstTotal} />
+              {(o.summary?.discountTotal ?? o.discountTotal) > 0 && <tr><td colSpan={3} className="text-right text-muted">Discount</td><td className="text-right">− {formatINR(o.summary?.discountTotal ?? o.discountTotal)}</td></tr>}
+              <tr><td colSpan={3} className="text-right text-muted">Shipping</td><td className="text-right">{formatINR(o.summary?.shippingCharge ?? o.shippingCharge)}</td></tr>
+              <tr className="font-medium"><td colSpan={3} className="text-right">Total</td><td className="text-right">{formatINR(o.summary?.netAmount ?? o.netAmount)}</td></tr>
             </tfoot>
           </table>
           {(o.statusHistory?.length ?? 0) > 0 && (
@@ -307,12 +315,16 @@ export default function OrderDetail() {
           </div>
 
           <div className="space-y-2 rounded-sm border border-line p-4 text-sm">
-            <p className="text-[10px] uppercase tracking-widest text-muted">Invoice</p>
-            <button className={btnMain} disabled={invoiceBusy} onClick={generateInvoice}>
-              {invoiceBusy ? "Generating…" : "Generate Invoice"}
+            <p className="text-[10px] uppercase tracking-widest text-muted">Invoices</p>
+            <button className={btnMain} disabled={invoiceBusy} onClick={generateTaxInvoice}>
+              {invoiceBusy ? "Generating…" : "Generate Tax Invoice"}
+            </button>
+            <button className={btn} onClick={generateShippingInvoice}>
+              Generate Shipping Invoice
             </button>
             <p className="text-xs text-muted">
-              Opens a printable 80mm invoice in a new tab. Reopening returns the same invoice number.
+              Both open as A4 documents in a new tab. The tax invoice is numbered once and keeps the same
+              number when reopened. The shipping invoice is the copy for the outside of the parcel.
             </p>
             {invoiceMsg && <p role="alert" className="text-xs text-red-700">{invoiceMsg}</p>}
           </div>

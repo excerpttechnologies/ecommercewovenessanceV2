@@ -1,36 +1,49 @@
 import { getWebConnection } from "@/lib/db";
 import { businessInfo } from "@/lib/business";
 import { mapOrder } from "@/lib/erp-mapping";
+import { summariseOrder } from "@/lib/order-summary";
 import { InvoiceModel, InvoiceSequenceModel } from "@/models/web/invoice.model";
 import { OrderModel } from "@/models/erp/order.model";
 import { CustomerModel } from "@/models/erp/customer.model";
 import { getBarcodeLabels, getErpOrders, getSite } from "@/repositories";
 import type { AnyDoc } from "@/models/_util";
-import type { Address, BarcodeProduct } from "@/domain/types";
+import type { Address, BarcodeProduct, Order } from "@/domain/types";
 import {
   ERP_DEFAULT_GST_RATE,
-  financialYear,
+  INVOICE_PREFIX,
   formatInvoiceNo,
+  formatShippingInvoiceNo,
+  invoiceYearCode,
   isIntraState,
+  lineTax,
+  normalizeGstPercent,
   round2,
+  stateCode,
+  stateFromAddress,
   taxBreakdown,
   type TaxGroup,
 } from "./calculate";
 
 /** Bumped when the snapshot shape changes, so old invoices stay readable. */
-export const INVOICE_SNAPSHOT_VERSION = 1;
+export const INVOICE_SNAPSHOT_VERSION = 2;
 
 export interface InvoiceItemSnapshot {
   name: string;
   itemCode: string | null;
   barcodes: { barcode: string; qty: number }[];
   hsnCode: string | null;
+  mrp: number | null;
   qty: number;
   unit: string | null;
   rate: number;
+  grossAmount: number;
+  discount: number;
   gstPercent: number;
-  amount: number;
-  gstIncluded: number;
+  taxableValue: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalAmount: number;
 }
 
 export interface InvoiceSnapshot {
@@ -49,6 +62,7 @@ export interface InvoiceSnapshot {
     website: string;
     gstin: string | null;
     state: string | null;
+    stateCode: string | null;
     logo: string;
   };
   customer: {
@@ -60,20 +74,31 @@ export interface InvoiceSnapshot {
   };
   billingAddress: Address | null;
   shippingAddress: Address | null;
+  placeOfSupply: string | null;
+  shipment: { shipmentNo: string | null; awbNo: string | null; courierName: string | null };
   items: InvoiceItemSnapshot[];
   totals: {
     subTotal: number;
+    lineDiscount: number;
+    billDiscount: number;
     discountTotal: number;
+    taxableValue: number;
     gstTotal: number;
+    cgst: number;
+    sgst: number;
+    igst: number;
     shippingCharge: number;
+    roundOff: number;
     netAmount: number;
     amountPaid: number;
     balanceDue: number;
+    codCollect: number;
   };
   tax: { intraState: boolean; groups: TaxGroup[] };
   payment: {
     status: string;
     mode: string;
+    kind: "PREPAID" | "COD" | "PARTIAL";
     gateway: string | null;
     transactionId: string | null;
     amountReceived: number;
@@ -81,14 +106,42 @@ export interface InvoiceSnapshot {
   };
 }
 
+/** Data for the parcel shipping invoice. Derived from the live order, never numbered. */
+export interface ShippingInvoiceData {
+  shippingRef: string;
+  generatedAt: string;
+  orderNo: string;
+  business: InvoiceSnapshot["business"];
+  customer: { name: string; mobile: string };
+  deliveryAddress: Address | null;
+  shipment: {
+    salesOrderNo: string;
+    shipmentNo: string | null;
+    courierName: string | null;
+    awbNo: string | null;
+    trackingId: string | null;
+    handoverTo: string | null;
+    origin: string | null;
+    destination: string | null;
+  };
+  payment: {
+    type: "COD" | "PREPAID" | "PARTIAL";
+    codCollect: number;
+    prepaid: number;
+    declaredValue: number;
+  };
+  items: {
+    name: string;
+    itemCode: string | null;
+    barcode: string | null;
+    qty: number;
+    unit: string | null;
+    declaredValue: number;
+  }[];
+}
+
 const WEBSITE = "www.wovenessence.in";
 const INVOICE_LOGO = "/logo-woven-essence.png";
-
-/** Store state from the configured business address (last "City, State PIN" segment). */
-function stateFromAddress(address: string): string | null {
-  const match = /,\s*([A-Za-z][A-Za-z .]+?)\s+\d{6}\s*$/.exec(address);
-  return match ? match[1].trim() : null;
-}
 
 function gatewayName(mode: string): string | null {
   switch (mode.toUpperCase()) {
@@ -124,16 +177,26 @@ function addressOf(customer: AnyDoc | null, orderAddress: Address): { billing: A
 
 function customerBarcode(customer: AnyDoc | null): string | null {
   if (!customer) return null;
-  const candidates = ["barcode", "customerBarcode", "customerCode", "code"];
-  for (const key of candidates) {
+  for (const key of ["barcode", "customerBarcode", "customerCode", "code"]) {
     const value = customer[key];
     if (typeof value === "string" && value.trim()) return value.trim();
   }
   return null;
 }
 
-/** Build the immutable billed snapshot for an order. Uses the web order first, then RetailERP. */
-export async function buildInvoiceSnapshot(orderNo: string): Promise<Omit<InvoiceSnapshot, "invoiceNo" | "invoiceDate" | "status"> | null> {
+interface OrderContext {
+  doc: AnyDoc | null;
+  order: Order;
+  settings: Awaited<ReturnType<ReturnType<typeof getSite>["settings"]>> | null;
+  customerDoc: AnyDoc | null;
+  address: string;
+  businessState: string | null;
+  itemBarcodes: { barcode: string; qty: number }[][];
+  labelFor: Map<string, BarcodeProduct>;
+}
+
+/** Load one order with the website record, settings and ERP barcode labels it needs. */
+async function loadOrderContext(orderNo: string): Promise<OrderContext | null> {
   const conn = await getWebConnection();
   const doc = await OrderModel(conn).findOne({ orderNo }).lean<AnyDoc>();
   const order = doc ? mapOrder(doc) : await getErpOrders().getByOrderNo(orderNo).catch(() => null);
@@ -168,30 +231,121 @@ export async function buildInvoiceSnapshot(orderNo: string): Promise<Omit<Invoic
   const labels = lookupBarcodes.length
     ? await getBarcodeLabels().getByBarcodes(lookupBarcodes).catch(() => [] as BarcodeProduct[])
     : [];
-  const labelFor = new Map(labels.map((l) => [l.barcode, l]));
 
+  return {
+    doc,
+    order,
+    settings,
+    customerDoc,
+    address,
+    businessState,
+    itemBarcodes,
+    labelFor: new Map(labels.map((l) => [l.barcode, l])),
+  };
+}
+
+function businessBlock(ctx: OrderContext): InvoiceSnapshot["business"] {
+  const biz = ctx.settings ? businessInfo(ctx.settings) : null;
+  return {
+    name: ctx.settings?.storeName || "Woven Essence",
+    legalName: ctx.settings?.legalName || "Temple Fabrics",
+    address: ctx.address,
+    phone: biz?.phone ?? "",
+    email: biz?.email ?? "hello@wovenessence.in",
+    website: WEBSITE,
+    gstin: (ctx.settings?.contact as { gstin?: string } | undefined)?.gstin?.trim() || null,
+    state: ctx.businessState,
+    stateCode: stateCode(ctx.businessState),
+    logo: INVOICE_LOGO,
+  };
+}
+
+function paidSoFar(doc: AnyDoc | null, fallback: number): number {
+  if (!doc) return fallback;
+  for (const key of ["amountPaid", "paidAmount", "advancePaid"]) {
+    if (doc[key] != null) return Number(doc[key]) || 0;
+  }
+  if (doc.payment && typeof doc.payment === "object" && doc.payment.amount != null) {
+    return Number(doc.payment.amount) || 0;
+  }
+  return fallback;
+}
+
+/** Build the immutable billed snapshot for an order. */
+export async function buildInvoiceSnapshot(
+  orderNo: string,
+): Promise<Omit<InvoiceSnapshot, "invoiceNo" | "invoiceDate" | "status"> | null> {
+  const ctx = await loadOrderContext(orderNo);
+  if (!ctx) return null;
+  const { order, doc, address } = ctx;
+
+  const addresses = addressOf(ctx.customerDoc, order.shippingAddress);
+  const placeOfSupply = order.shippingAddress.state || null;
+  const intraState = isIntraState(ctx.businessState, placeOfSupply);
+  const gstRates = new Map<string, number>();
+  for (const codes of ctx.itemBarcodes) {
+    for (const code of codes) {
+      const label = ctx.labelFor.get(code.barcode);
+      if (label?.gstPercent != null) gstRates.set(code.barcode, normalizeGstPercent(label.gstPercent));
+    }
+  }
+  const summary = summariseOrder(order, { amountPaid: paidSoFar(doc, 0), gstRates });
+
+  const ship = (order.shipping ?? {}) as NonNullable<Order["shipping"]>;
+  const shipment = {
+    shipmentNo:
+      ship.shiprocketShipmentId != null
+        ? String(ship.shiprocketShipmentId)
+        : ship.shiprocketOrderId != null
+          ? String(ship.shiprocketOrderId)
+          : null,
+    awbNo: ship.awbNo ?? order.awbNo ?? null,
+    courierName: ship.courierName ?? order.courierName ?? null,
+  };
+
+  // Bill-level discount is spread across the lines so the tax table reconciles with the amount paid.
+  const itemAmountTotal = order.items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0) || 1;
   const items: InvoiceItemSnapshot[] = order.items.map((item, index) => {
-    const codes = itemBarcodes[index];
-    const label = codes.map((c) => labelFor.get(c.barcode)).find(Boolean) as BarcodeProduct | undefined;
-    const gross = round2(item.amount || item.rate * item.qty);
-    const gstPercent = label?.gstPercent && label.gstPercent > 0 ? label.gstPercent : ERP_DEFAULT_GST_RATE;
+    const codes = ctx.itemBarcodes[index] ?? [];
+    const label = codes.map((c) => ctx.labelFor.get(c.barcode)).find(Boolean) as BarcodeProduct | undefined;
+    const gstPercent = normalizeGstPercent(label?.gstPercent ?? ERP_DEFAULT_GST_RATE);
+    const gross = round2(Number(item.amount) || item.rate * item.qty);
+    const share = round2((gross / itemAmountTotal) * summary.discountTotal);
+    const net = round2(Math.max(0, gross - share));
+    const tax = lineTax(net, gstPercent);
+    const cgst = intraState ? round2(tax.gst / 2) : 0;
     return {
       name: item.name || label?.printDescription || label?.name || "Item",
       itemCode: label?.itemCode || item.sku || null,
       barcodes: codes,
       hsnCode: label?.hsnCode ?? null,
+      mrp: null,
       qty: item.qty,
       unit: unitLabel(label, item.qty),
       rate: round2(item.rate),
+      grossAmount: gross,
+      discount: share,
       gstPercent,
-      amount: gross,
-      gstIncluded: round2(gross - gross / (1 + gstPercent / 100)),
+      taxableValue: tax.taxable,
+      cgst,
+      sgst: intraState ? round2(tax.gst - cgst) : 0,
+      igst: intraState ? 0 : tax.gst,
+      totalAmount: net,
     };
   });
 
-  const intraState = isIntraState(businessState, order.shippingAddress.state);
-  const amountPaid = order.paymentStatus === "Paid" || order.paymentStatus === "Refunded" ? round2(order.netAmount) : 0;
-  const addresses = addressOf(customerDoc, order.shippingAddress);
+  const sum = (pick: (i: InvoiceItemSnapshot) => number) => round2(items.reduce((s, i) => s + pick(i), 0));
+  // The tax table is computed from each line's actual GST rate, so it always reconciles with the
+  // line totals. A stored total that disagrees would make the invoice internally inconsistent.
+  const grossByRate = new Map<number, number>();
+  for (const item of items) grossByRate.set(item.gstPercent, (grossByRate.get(item.gstPercent) ?? 0) + item.totalAmount);
+  const groups = taxBreakdown(
+    [...grossByRate.entries()].map(([gstPercent, amount]) => ({ amount, gstPercent })),
+    summary.gstTotal,
+    intraState,
+  );
+  const gstTotal = round2(groups.reduce((s, g) => s + g.gst, 0));
+
   const paidAt =
     (doc?.paidAt instanceof Date ? doc.paidAt.toISOString() : typeof doc?.paidAt === "string" ? doc.paidAt : null) ?? null;
 
@@ -199,56 +353,108 @@ export async function buildInvoiceSnapshot(orderNo: string): Promise<Omit<Invoic
     version: INVOICE_SNAPSHOT_VERSION,
     orderNo: order.orderNo,
     orderDate: order.createdAt ?? null,
-    business: {
-      name: settings?.storeName || "Woven Essence",
-      legalName: settings?.legalName || "Temple Fabrics",
-      address,
-      phone: biz?.phone ?? "",
-      email: biz?.email ?? "hello@wovenessence.in",
-      website: WEBSITE,
-      gstin: (settings?.contact as { gstin?: string } | undefined)?.gstin?.trim() || null,
-      state: businessState,
-      logo: INVOICE_LOGO,
-    },
+    business: businessBlock(ctx),
     customer: {
-      name: customerDoc?.customerName || order.shippingAddress.name || "",
-      mobile: customerDoc?.mobile || order.shippingAddress.phone || "",
-      email: customerDoc?.email || null,
+      name: ctx.customerDoc?.customerName || order.shippingAddress.name || "",
+      mobile: ctx.customerDoc?.mobile || order.shippingAddress.phone || "",
+      email: ctx.customerDoc?.email || null,
       customerId: order.customerId ? String(order.customerId) : null,
-      barcode: customerBarcode(customerDoc),
+      barcode: customerBarcode(ctx.customerDoc),
     },
     billingAddress: addresses.billing,
     shippingAddress: addresses.shipping,
+    placeOfSupply,
+    shipment,
     items,
     totals: {
-      subTotal: round2(order.subTotal),
-      discountTotal: round2(order.discountTotal),
-      gstTotal: round2(order.gstTotal),
-      shippingCharge: round2(order.shippingCharge),
-      netAmount: round2(order.netAmount),
-      amountPaid,
-      balanceDue: round2(Math.max(0, order.netAmount - amountPaid)),
+      subTotal: summary.subTotal,
+      lineDiscount: summary.lineDiscount,
+      billDiscount: summary.billDiscount,
+      discountTotal: summary.discountTotal,
+      // Tax totals come from the tax table itself, so the two blocks always agree.
+      taxableValue: round2(groups.reduce((s, g) => s + g.taxableValue, 0)),
+      gstTotal,
+      cgst: round2(groups.reduce((s, g) => s + g.cgst, 0)),
+      sgst: round2(groups.reduce((s, g) => s + g.sgst, 0)),
+      igst: round2(groups.reduce((s, g) => s + g.igst, 0)),
+      shippingCharge: summary.shippingCharge,
+      roundOff: round2(summary.netAmount - (sum((i) => i.totalAmount) + summary.shippingCharge)),
+      netAmount: summary.netAmount,
+      amountPaid: summary.amountPaid,
+      balanceDue: summary.balanceDue,
+      codCollect: summary.codCollect,
     },
-    tax: {
-      intraState,
-      groups: taxBreakdown(
-        items.map((i) => ({ amount: i.amount, gstPercent: i.gstPercent })),
-        order.gstTotal,
-        intraState,
-      ),
-    },
+    tax: { intraState, groups },
     payment: {
       status: order.paymentStatus,
       mode: order.paymentMode,
+      kind: summary.paymentKind,
       gateway: gatewayName(order.paymentMode),
       transactionId: doc?.paymentTransactionId ? String(doc.paymentTransactionId) : null,
-      amountReceived: amountPaid,
+      amountReceived: summary.amountPaid,
       paidAt,
     },
   };
 }
 
-/** Read the persisted invoice for an order, if one was already issued. */
+/** Shipping invoice content, built from the live order and its Shiprocket shipment. */
+export async function buildShippingInvoice(orderNo: string): Promise<ShippingInvoiceData | null> {
+  const ctx = await loadOrderContext(orderNo);
+  if (!ctx) return null;
+  const { order, settings } = ctx;
+  const summary = summariseOrder(order, { amountPaid: paidSoFar(ctx.doc, 0) });
+  const ship = (order.shipping ?? {}) as NonNullable<Order["shipping"]>;
+  const shipping = settings?.shipping;
+
+  const business = businessBlock(ctx);
+  const pickup = [shipping?.pickupCity, shipping?.pickupState, shipping?.pickupPincode].filter(Boolean).join(", ");
+  const origin = pickup || business.address || null;
+  const destination = [order.shippingAddress.city, order.shippingAddress.state, order.shippingAddress.pincode]
+    .filter(Boolean)
+    .join(", ");
+
+  return {
+    shippingRef: formatShippingInvoiceNo(order.orderNo),
+    generatedAt: new Date().toISOString(),
+    orderNo: order.orderNo,
+    business,
+    customer: {
+      name: order.shippingAddress.name || ctx.customerDoc?.customerName || "",
+      mobile: order.shippingAddress.phone || ctx.customerDoc?.mobile || "",
+    },
+    deliveryAddress: order.shippingAddress,
+    shipment: {
+      salesOrderNo: order.orderNo,
+      shipmentNo: ship.shiprocketShipmentId != null ? String(ship.shiprocketShipmentId) : null,
+      courierName: ship.courierName ?? order.courierName ?? null,
+      awbNo: ship.awbNo ?? order.awbNo ?? null,
+      trackingId: ship.awbNo ?? order.awbNo ?? null,
+      handoverTo: ship.courierName ?? order.courierName ?? null,
+      origin: origin || null,
+      destination: destination || null,
+    },
+    payment: {
+      type: summary.paymentKind,
+      codCollect: summary.codCollect,
+      prepaid: summary.amountPaid,
+      declaredValue: summary.netAmount,
+    },
+    items: order.items.map((item, index) => {
+      const codes = ctx.itemBarcodes[index] ?? [];
+      const label = codes.map((c) => ctx.labelFor.get(c.barcode)).find(Boolean) as BarcodeProduct | undefined;
+      return {
+        name: item.name || label?.printDescription || label?.name || "Item",
+        itemCode: label?.itemCode || item.sku || null,
+        barcode: codes[0]?.barcode ?? null,
+        qty: item.qty,
+        unit: unitLabel(label, item.qty),
+        declaredValue: round2(Number(item.amount) || item.rate * item.qty),
+      };
+    }),
+  };
+}
+
+/** Read the persisted tax invoice for an order, if one was already issued. */
 export async function getInvoice(orderNo: string) {
   const conn = await getWebConnection();
   const doc = await InvoiceModel(conn).findOne({ orderNo }).lean<AnyDoc>();
@@ -265,20 +471,40 @@ export async function getInvoice(orderNo: string) {
 
 export type InvoiceRecord = NonNullable<Awaited<ReturnType<typeof getInvoice>>>;
 
-async function nextSequence(fy: string): Promise<number> {
+/**
+ * Take the next number for this series. The counter is one shared document per prefix + year code,
+ * incremented atomically, so two admins can never get the same number.
+ */
+async function nextSequence(series: string, yearCode: string): Promise<number> {
   const conn = await getWebConnection();
   const doc = await InvoiceSequenceModel(conn).findOneAndUpdate(
-    { _id: fy },
+    { _id: series },
     { $inc: { seq: 1 } },
     { upsert: true, new: true, setDefaultsOnInsert: true },
   );
-  return Number(doc?.seq) || 1;
+  const seq = Number(doc?.seq) || 1;
+  if (seq > 1) return seq;
+
+  // First use of this series: continue after any number already issued in the same format.
+  const pattern = new RegExp(`^${series.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/`);
+  const highest = await InvoiceModel(conn)
+    .find({ invoiceNo: pattern })
+    .sort({ invoiceNo: -1 })
+    .limit(1)
+    .lean<AnyDoc>();
+  const existing = highest ? Number(String(highest.invoiceNo).split("/").pop()) : 0;
+  if (existing > 1) {
+    await InvoiceSequenceModel(conn).updateOne({ _id: series }, { $set: { seq: existing } });
+    return existing;
+  }
+  void yearCode;
+  return seq;
 }
 
 /**
- * Issue the invoice for an order. Idempotent: an existing invoice is returned unchanged, so
- * repeated clicks never consume a number. Concurrent requests are settled by the unique
- * `orderNo` / `invoiceNo` indexes.
+ * Issue the tax invoice for an order. Idempotent: an existing invoice is returned unchanged, so
+ * repeated clicks, reopening or printing never consume a number. The unique indexes settle
+ * concurrent requests.
  */
 export async function issueInvoice(orderNo: string, issuedBy?: string): Promise<{ invoice: InvoiceRecord; created: boolean }> {
   const existing = await getInvoice(orderNo);
@@ -292,9 +518,10 @@ export async function issueInvoice(orderNo: string, issuedBy?: string): Promise<
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const now = new Date();
-    const fy = financialYear(now);
-    const seq = await nextSequence(fy);
-    const invoiceNo = formatInvoiceNo(fy, seq);
+    const yearCode = invoiceYearCode(now);
+    const series = `${INVOICE_PREFIX}/${yearCode}`;
+    const seq = await nextSequence(series, yearCode);
+    const invoiceNo = formatInvoiceNo(yearCode, seq);
     try {
       const doc = await Invoice.create({
         invoiceNo,
@@ -319,9 +546,15 @@ export async function issueInvoice(orderNo: string, issuedBy?: string): Promise<
     } catch (error) {
       const code = (error as { code?: number }).code;
       if (code === 11000) {
-        // The same order was invoiced by a concurrent request: return that invoice.
         const raced = await getInvoice(orderNo);
-        if (raced) return { invoice: raced, created: false };
+        if (raced) {
+          // Another request invoiced this order first. Give our unused number back so the
+          // sequence has no gap; only when nobody has moved the counter past it.
+          await InvoiceSequenceModel(conn)
+            .updateOne({ _id: series, seq }, { $inc: { seq: -1 } })
+            .catch(() => undefined);
+          return { invoice: raced, created: false };
+        }
         continue; // duplicate invoiceNo: take the next number
       }
       throw error;
