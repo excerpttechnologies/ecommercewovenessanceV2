@@ -114,6 +114,13 @@ export async function finalizePaidOrder(
     // administrator can retry from Admin → Orders instead of the sale being lost silently.
     console.error("[inventory] deduction failed after payment", updated.orderNo, error);
   }
+  try {
+    const { syncPaidOrderToErpPos } = await import("@/lib/erp/pos-invoice");
+    await syncPaidOrderToErpPos(String(updated.orderNo));
+  } catch (error) {
+    // Never block a verified Paid order if ERP is temporarily unavailable.
+    console.error("[erp-pos] invoice sync failed after payment", updated.orderNo, error);
+  }
   await recordCouponUse(updated.couponCode);
   if (updated.cartToken) await clearCart(String(updated.cartToken));
   // [SHIPROCKET] Prepaid orders create their shipment only after a verified payment.

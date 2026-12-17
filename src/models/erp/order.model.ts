@@ -120,6 +120,17 @@ export const OrderSchema = new Schema(
     shiprocketLock: Date,
     shipping: OrderShippingSchema,
     inventory: OrderInventorySchema,
+    erpInvoiceNo: { type: String, index: true },
+    erpInvoiceId: { type: String, index: true },
+    erpCustomerId: String,
+    erpInvoiceSync: {
+      status: String,
+      syncedAt: Date,
+      failedAt: Date,
+      lastError: String,
+      lockKey: String,
+      lockedAt: Date,
+    },
   },
   { collection: ERP_COLLECTIONS.orders, strict: false, versionKey: false },
 );

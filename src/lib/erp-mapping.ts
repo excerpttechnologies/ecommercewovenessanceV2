@@ -757,6 +757,18 @@ export function mapOrder(raw: any): Order {
     shipping,
     storeId: toStr(g("storeId")),
     couponCode: toStr(g("couponCode")),
+    erpInvoiceNo: toStr(raw?.erpInvoiceNo),
+    erpInvoiceId: toStr(raw?.erpInvoiceId),
+    erpCustomerId: toStr(raw?.erpCustomerId),
+    erpInvoiceSync:
+      raw?.erpInvoiceSync && typeof raw.erpInvoiceSync === "object"
+        ? {
+            status: (toStr(raw.erpInvoiceSync.status) ?? "Pending") as "Pending" | "Synced" | "Failed",
+            syncedAt: toISO(raw.erpInvoiceSync.syncedAt),
+            failedAt: toISO(raw.erpInvoiceSync.failedAt),
+            lastError: toStr(raw.erpInvoiceSync.lastError),
+          }
+        : undefined,
     statusHistory: Array.isArray(raw?.statusHistory) ? raw.statusHistory.map((h: any) => ({ status: h.status, note: h.note, by: h.by, at: toISO(h.at) })) : undefined,
     ...(inventory ? { inventory } : {}),
     createdAt: toISO(g("createdAt")),

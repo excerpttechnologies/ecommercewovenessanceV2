@@ -635,6 +635,15 @@ export interface Order {
   shipping: OrderShipping;
   storeId?: ID;
   couponCode?: string;
+  erpInvoiceNo?: string;
+  erpInvoiceId?: string;
+  erpCustomerId?: string;
+  erpInvoiceSync?: {
+    status: "Pending" | "Synced" | "Failed";
+    syncedAt?: string;
+    failedAt?: string;
+    lastError?: string;
+  };
   /** Website-only fulfilment trail (not part of RetailERP). */
   statusHistory?: { status: OrderStatus; note?: string; by?: string; at?: string }[];
   createdAt?: string;
