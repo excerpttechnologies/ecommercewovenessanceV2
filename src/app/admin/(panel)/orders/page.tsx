@@ -6,12 +6,13 @@ import { Suspense, useState } from "react";
 import type { Customer, Order } from "@/domain/types";
 import { api } from "@/hooks/api";
 import { formatINR } from "@/lib/utils";
-import { PageHeader, Pager, Table } from "@/components/admin/table";
+import { PageHeader, Pager, Table, type SortDir } from "@/components/admin/table";
 import { orderTone } from "@/components/account/order-status";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Input, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { OrderSubtotal } from "@/components/account/order-subtotal";
+import { parseOrderSort, type OrderSortKey } from "@/lib/order-sort";
 import type { OrderSummary } from "@/lib/order-summary";
 
 type OrderDetail = Order & { customer: Customer | null; staffLinks?: Record<string, string>; summary?: OrderSummary };
@@ -66,7 +67,16 @@ function OrdersInner() {
   const status = sp.get("status") ?? "";
   const paymentStatus = sp.get("paymentStatus") ?? "";
   const shippingStatus = sp.get("shippingStatus") ?? "";
-  const qs = new URLSearchParams({ q, page: String(page), ...(status ? { status } : {}), ...(paymentStatus ? { paymentStatus } : {}), ...(shippingStatus ? { shippingStatus } : {}) }).toString();
+  const { sortBy, sortDir } = parseOrderSort(sp.get("sortBy"), sp.get("sortDir"));
+  const qs = new URLSearchParams({
+    q,
+    page: String(page),
+    sortBy,
+    sortDir,
+    ...(status ? { status } : {}),
+    ...(paymentStatus ? { paymentStatus } : {}),
+    ...(shippingStatus ? { shippingStatus } : {}),
+  }).toString();
   const list = useQuery({ queryKey: ["admin", "orders", qs], queryFn: () => api<Order[]>(`/api/v1/admin/orders?${qs}`) });
   const meta = list.data?.meta as { pages?: number; total?: number; counts?: Record<string, number> } | undefined;
   const activeFilter = ORDER_FILTERS.find((filter) => filter.status === status && filter.paymentStatus === paymentStatus) ?? ORDER_FILTERS[0];
@@ -75,7 +85,22 @@ function OrdersInner() {
     const params = new URLSearchParams();
     if (filter.status) params.set("status", filter.status);
     if (filter.paymentStatus) params.set("paymentStatus", filter.paymentStatus);
+    if (sortBy !== "createdAt" || sortDir !== "desc") {
+      params.set("sortBy", sortBy);
+      params.set("sortDir", sortDir);
+    }
     router.push(`/admin/orders${params.size ? `?${params.toString()}` : ""}`);
+    setPage(1);
+  }
+
+  function toggleSort(key: string) {
+    const nextKey = key as OrderSortKey;
+    const defaultDesc = nextKey === "createdAt" || nextKey === "qty" || nextKey === "subTotal" || nextKey === "shippingCharge" || nextKey === "netAmount";
+    const nextDir: SortDir = sortBy === nextKey ? (sortDir === "asc" ? "desc" : "asc") : defaultDesc ? "desc" : "asc";
+    const params = new URLSearchParams(sp.toString());
+    params.set("sortBy", nextKey);
+    params.set("sortDir", nextDir);
+    router.push(`/admin/orders?${params.toString()}`);
     setPage(1);
   }
 
@@ -129,15 +154,106 @@ function OrdersInner() {
       <Table<OrderRow>
         rows={(list.data?.data ?? []).map((o) => ({ ...o, _id: o.id }))}
         loading={list.isLoading}
+        sortBy={sortBy}
+        sortDir={sortDir}
+        onSort={toggleSort}
         onRowClick={(o) => router.push(`/admin/orders/${o.orderNo}`)}
         columns={[
-          { key: "orderNo", label: "Order", render: (o) => <><span className="font-medium">{o.orderNo}</span><span className="block text-xs text-muted">{o.createdAt ? new Date(o.createdAt).toLocaleString("en-IN") : ""}</span></> },
-          { key: "customer", label: "Customer", render: (o) => <>{o.shippingAddress.name}<span className="block text-xs text-muted">{o.shippingAddress.phone} · {o.shippingAddress.city}</span></> },
-          { key: "items", label: "Items", render: (o) => o.items.reduce((n, i) => n + i.qty, 0) },
-          { key: "netAmount", label: "Total", render: (o) => formatINR(o.summary?.netAmount ?? o.netAmount) },
-          { key: "paymentMode", label: "Payment", render: (o) => <>{o.paymentMode}<span className="block text-xs text-muted">{o.paymentStatus}</span></> },
-          { key: "orderStatus", label: "Status", render: (o) => <Badge tone={orderTone(o.orderStatus)}>{o.orderStatus}</Badge> },
-          { key: "inventory", label: "Stock", render: (o) => <Badge tone={STOCK_TONE[o.inventory?.status ?? "Pending"] ?? "muted"}>{o.inventory?.status ?? "Pending"}</Badge> },
+          {
+            key: "orderNo",
+            label: "Order",
+            sortable: true,
+            render: (o) => (
+              <>
+                <span className="font-medium whitespace-nowrap">{o.erpInvoiceNo || o.orderNo}</span>
+                {o.erpInvoiceNo && (
+                  <span className="block whitespace-nowrap font-mono text-[11px] text-muted">{o.orderNo}</span>
+                )}
+              </>
+            ),
+          },
+          {
+            key: "createdAt",
+            label: "Date",
+            sortable: true,
+            render: (o) => (
+              <span className="whitespace-nowrap text-xs text-muted">
+                {o.createdAt ? new Date(o.createdAt).toLocaleString("en-IN") : "—"}
+              </span>
+            ),
+          },
+          {
+            key: "customer",
+            label: "Customer",
+            sortable: true,
+            render: (o) => (
+              <>
+                {o.shippingAddress.name}
+                <span className="block text-xs text-muted">
+                  {o.shippingAddress.phone} · {o.shippingAddress.city}
+                </span>
+              </>
+            ),
+          },
+          {
+            key: "qty",
+            label: "Qty",
+            sortable: true,
+            render: (o) => o.summary?.itemCount ?? o.items.reduce((n, i) => n + i.qty, 0),
+          },
+          {
+            key: "subTotal",
+            label: "Retail Selling Price",
+            sortable: true,
+            render: (o) => <span className="whitespace-nowrap">{formatINR(o.summary?.subTotal ?? o.subTotal)}</span>,
+          },
+          {
+            key: "shippingCharge",
+            label: "Shipping Amount",
+            sortable: true,
+            render: (o) => <span className="whitespace-nowrap">{formatINR(o.summary?.shippingCharge ?? o.shippingCharge ?? 0)}</span>,
+          },
+          {
+            key: "netAmount",
+            label: "Total",
+            sortable: true,
+            render: (o) => {
+              const discount = o.summary?.discountTotal ?? o.discountTotal ?? 0;
+              return (
+                <>
+                  <span className="whitespace-nowrap font-medium">{formatINR(o.summary?.netAmount ?? o.netAmount)}</span>
+                  {discount > 0 && (
+                    <span className="block whitespace-nowrap text-[11px] text-emerald-700">
+                      − {formatINR(discount)} disc
+                    </span>
+                  )}
+                </>
+              );
+            },
+          },
+          {
+            key: "payment",
+            label: "Payment",
+            sortable: true,
+            render: (o) => (
+              <>
+                {o.paymentMode}
+                <span className="block text-xs text-muted">{o.paymentStatus}</span>
+              </>
+            ),
+          },
+          {
+            key: "orderStatus",
+            label: "Status",
+            sortable: true,
+            render: (o) => <Badge tone={orderTone(o.orderStatus)}>{o.orderStatus}</Badge>,
+          },
+          {
+            key: "inventory",
+            label: "Stock",
+            sortable: true,
+            render: (o) => <Badge tone={STOCK_TONE[o.inventory?.status ?? "Pending"] ?? "muted"}>{o.inventory?.status ?? "Pending"}</Badge>,
+          },
           { key: "manage", label: "", render: (o) => <Button type="button" size="sm" variant="outline" onClick={(event) => { event.stopPropagation(); setManageOrderNo(o.orderNo); }}>Manage</Button> },
         ]}
       />

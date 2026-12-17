@@ -275,7 +275,7 @@ export default function OrderDetail() {
 
   return (
     <div>
-      <PageHeader title={o.orderNo} subtitle={`${o.createdAt ? new Date(o.createdAt).toLocaleString("en-IN") : ""} · ${o.paymentMode} · payment ${o.paymentStatus}${o.couponCode ? ` · coupon ${o.couponCode}` : ""}`}>
+      <PageHeader title={o.erpInvoiceNo ? `${o.erpInvoiceNo} (${o.orderNo})` : o.orderNo} subtitle={`${o.createdAt ? new Date(o.createdAt).toLocaleString("en-IN") : ""} · ${o.paymentMode} · payment ${o.paymentStatus}${o.couponCode ? ` · coupon ${o.couponCode}` : ""}`}>
         <Badge tone={orderTone(o.orderStatus)}>{o.orderStatus}</Badge>
         <Link href="/admin/orders" className="text-xs uppercase tracking-widest text-muted hover:text-olive">← All orders</Link>
       </PageHeader>

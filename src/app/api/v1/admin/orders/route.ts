@@ -4,10 +4,12 @@ import { requireAdmin } from "@/lib/auth";
 import type { Order, OrderStatus, PaymentStatus } from "@/domain/types";
 import { getErpOrders } from "@/repositories";
 import { getWebConnection } from "@/lib/db";
-import { ORDER_FIELDS as O, mapOrder } from "@/lib/erp-mapping";
+import { ORDER_FIELDS as O, ORDER_ITEM_FIELDS as I, mapOrder } from "@/lib/erp-mapping";
 import { OrderModel } from "@/models/erp/order.model";
 import { escapeRegex } from "@/lib/utils";
 import { summariseOrder } from "@/lib/order-summary";
+import { parseOrderSort, sortSummarisedOrders } from "@/lib/order-sort";
+import { orderMongoSort } from "@/lib/order-sort-mongo";
 import { loadGstRates } from "@/lib/invoice/rates";
 import type { AnyDoc } from "@/models/_util";
 
@@ -69,6 +71,8 @@ export const GET = handler(async (req: NextRequest) => {
 
   const sourceValue = (sp.get("source") ?? "all").trim();
   const source = SOURCES.has(sourceValue) ? sourceValue : "all";
+  const { sortBy, sortDir } = parseOrderSort(sp.get("sortBy"), sp.get("sortDir"));
+  const mongoSort = orderMongoSort(sortBy, sortDir);
 
   /* ---------------- website orders (web DB, writable, authoritative for customer orders) ---------------- */
   const filters: AnyDoc[] = [];
@@ -82,6 +86,7 @@ export const GET = handler(async (req: NextRequest) => {
     filters.push({
       $or: [
         { [O.orderNo]: search },
+        { erpInvoiceNo: search },
         { "shippingAddress.name": search },
         { "shippingAddress.phone": search },
         { "shippingAddress.city": search },
@@ -109,10 +114,35 @@ export const GET = handler(async (req: NextRequest) => {
   const Orders = OrderModel(await getWebConnection());
   const skipWeb = source === "erp";
 
+  const fetchWebDocs = () => {
+    if (skipWeb) return Promise.resolve([] as AnyDoc[]);
+    if (mongoSort.isQtySort) {
+      return Orders.aggregate<AnyDoc>([
+        { $match: filteredMatch },
+        {
+          $addFields: {
+            _sortQty: {
+              $sum: {
+                $map: {
+                  input: { $ifNull: [`$${O.items}`, []] },
+                  as: "it",
+                  in: { $ifNull: [`$$it.${I.qty}`, 0] },
+                },
+              },
+            },
+          },
+        },
+        { $sort: mongoSort.sort },
+        { $limit: windowSize },
+      ]);
+    }
+    const query = Orders.find(filteredMatch);
+    if (mongoSort.useCollation) query.collation({ locale: "en", strength: 2 });
+    return query.sort(mongoSort.sort).limit(windowSize).lean<AnyDoc[]>();
+  };
+
   const [webDocs, webTotal, webAllTotal, webStatusRows, webAwaiting] = await Promise.all([
-    skipWeb
-      ? Promise.resolve([] as AnyDoc[])
-      : Orders.find(filteredMatch).sort({ [O.createdAt]: -1 }).limit(windowSize).lean<AnyDoc[]>(),
+    fetchWebDocs(),
     skipWeb ? Promise.resolve(0) : Orders.countDocuments(filteredMatch),
     skipWeb ? Promise.resolve(0) : Orders.countDocuments(baseMatch),
     skipWeb
@@ -159,15 +189,10 @@ export const GET = handler(async (req: NextRequest) => {
     }
   }
 
-  /* ---------------- merge, page, count ---------------- */
+  /* ---------------- merge, summarise, sort, page, count ---------------- */
   const webItems = webDocs.map((doc) => mapOrder(doc));
   const seen = new Set(webItems.map((order) => order.orderNo));
-  const merged = [...webItems, ...erpItems.filter((order) => !seen.has(order.orderNo))].sort(
-    (a, b) => new Date(b.createdAt ?? 0).getTime() - new Date(a.createdAt ?? 0).getTime(),
-  );
-  // Each source was asked for its newest `page * limit` rows, so this window contains the whole
-  // merged page even for page 2 and beyond (ERP rows are capped at 100 per page).
-  const items = merged.slice((page - 1) * limit, page * limit);
+  const merged = [...webItems, ...erpItems.filter((order) => !seen.has(order.orderNo))];
 
   const counts: Record<string, number> = {};
   for (const row of webStatusRows) counts[row._id] = (counts[row._id] ?? 0) + row.count;
@@ -178,12 +203,17 @@ export const GET = handler(async (req: NextRequest) => {
 
   // One shared money view for the listing, the details page and both invoices, so the GST shown
   // here is the same GST the tax invoice prints.
-  const gstRates = await loadGstRates(items.flatMap((order) => order.items.map((item) => item.sku)));
-  return ok(items.map((order) => ({ ...order, summary: summariseOrder(order, { gstRates }) })), {
+  const gstRates = await loadGstRates(merged.flatMap((order) => order.items.map((item) => item.sku)));
+  const summarized = merged.map((order) => ({ ...order, summary: summariseOrder(order, { gstRates }) }));
+  const items = sortSummarisedOrders(summarized, sortBy, sortDir).slice((page - 1) * limit, page * limit);
+
+  return ok(items, {
     total,
     page,
     limit,
     pages: Math.max(1, Math.ceil(total / limit)),
+    sortBy,
+    sortDir,
     counts: {
       ...counts,
       all: webAllTotal + erpAll,

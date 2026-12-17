@@ -566,13 +566,15 @@ export async function issueInvoice(orderNo: string, issuedBy?: string): Promise<
 
   const conn = await getWebConnection();
   const Invoice = InvoiceModel(conn);
+  const orderRow = await OrderModel(conn).findOne({ orderNo }).select("erpInvoiceNo").lean<AnyDoc>();
+  const syncedBillNo = typeof orderRow?.erpInvoiceNo === "string" ? orderRow.erpInvoiceNo.trim() : "";
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const now = new Date();
     const yearCode = invoiceYearCode(now);
     const series = `${INVOICE_PREFIX}/${yearCode}`;
-    const seq = await nextSequence(series, yearCode);
-    const invoiceNo = formatInvoiceNo(yearCode, seq);
+    const seq = syncedBillNo ? 0 : await nextSequence(series, yearCode);
+    const invoiceNo = syncedBillNo || formatInvoiceNo(yearCode, seq);
     try {
       const doc = await Invoice.create({
         invoiceNo,
@@ -601,11 +603,14 @@ export async function issueInvoice(orderNo: string, issuedBy?: string): Promise<
         if (raced) {
           // Another request invoiced this order first. Give our unused number back so the
           // sequence has no gap; only when nobody has moved the counter past it.
-          await InvoiceSequenceModel(conn)
-            .updateOne({ _id: series, seq }, { $inc: { seq: -1 } })
-            .catch(() => undefined);
+          if (!syncedBillNo) {
+            await InvoiceSequenceModel(conn)
+              .updateOne({ _id: series, seq }, { $inc: { seq: -1 } })
+              .catch(() => undefined);
+          }
           return { invoice: raced, created: false };
         }
+        if (syncedBillNo) break;
         continue; // duplicate invoiceNo: take the next number
       }
       throw error;

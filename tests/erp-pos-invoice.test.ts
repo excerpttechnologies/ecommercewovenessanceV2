@@ -6,6 +6,7 @@ import {
   expandDocTokens,
   isErpPosSyncEnabled,
   istBusinessDateMidnight,
+  nextPosInvoiceNumber,
   normalizeMobile10,
 } from "@/lib/erp/pos-invoice";
 
@@ -145,5 +146,103 @@ describe("ERP POS invoice & E-COM customer sync helpers", () => {
     expect(payload.roundOff).toBe(0);
     expect(payload.sellNote).toContain("Website Order: WE-20261216-0005");
     expect(payload.sellNote).toContain("Razorpay: pay_Test123");
+  });
+
+  it("allocates WE/26/01000 from Ecomm Invoice Doc Setup even when configured on Warehouse location", async () => {
+    const docSetupDocs = [
+      {
+        _id: "pos_jnr",
+        documentType: "POS",
+        prefix: "TFJ/[YY]/",
+        suffix: "",
+        autoNumberLength: 5,
+        startFrom: 4626,
+        validity: "Never",
+        finYear: "2026-2027",
+        businessId: "6a853cdefb266c4358beb548",
+        locationId: "6a858d389d37d436b1fc02b0",
+        status: true,
+      },
+      {
+        _id: "ecomm_wh",
+        documentType: "Ecomm Invoice",
+        prefix: "WE/[YY]/",
+        suffix: "",
+        autoNumberLength: 5,
+        startFrom: 1000,
+        validity: "Never",
+        finYear: "2026-2027",
+        businessId: "6a853cdefb266c4358beb548",
+        locationId: "6a858ded9d37d436b1fc02dc",
+        status: true,
+      },
+    ];
+    const counters = new Map<string, { key: string; seq: number }>();
+
+    const matches = (doc: Record<string, unknown>, filter: Record<string, unknown>): boolean =>
+      Object.entries(filter).every(([k, v]) => {
+        if (k === "$or") return (v as Record<string, unknown>[]).some((clause) => matches(doc, clause));
+        if (k === "$and") return (v as Record<string, unknown>[]).every((clause) => matches(doc, clause));
+        if (v && typeof v === "object" && "$ne" in v) return doc[k] !== (v as { $ne: unknown }).$ne;
+        return String(doc[k] ?? "") === String(v ?? "");
+      });
+
+    const fakeDb = {
+      collection(name: string) {
+        if (name === "docsetup") {
+          return {
+            async findOne(filter: Record<string, unknown>) {
+              return docSetupDocs.find((d) => matches(d, filter)) ?? null;
+            },
+          };
+        }
+        if (name === "posinvoice") {
+          return {
+            find() {
+              return { async toArray() { return []; } };
+            },
+          };
+        }
+        if (name === "counter") {
+          return {
+            async findOne(filter: { key: string }) {
+              return counters.get(filter.key) ?? null;
+            },
+            async updateOne(filter: { key: string }, update: { $max?: { seq: number }; $setOnInsert?: Record<string, unknown> }) {
+              const cur = counters.get(filter.key) ?? { key: filter.key, seq: 0 };
+              if (update.$max && cur.seq < update.$max.seq) cur.seq = update.$max.seq;
+              counters.set(filter.key, cur);
+            },
+            async findOneAndUpdate(filter: { key: string }, update: { $inc?: { seq: number } }) {
+              const cur = counters.get(filter.key) ?? { key: filter.key, seq: 0 };
+              if (update.$inc) cur.seq += update.$inc.seq;
+              counters.set(filter.key, cur);
+              return cur;
+            },
+          };
+        }
+        throw new Error(`Unexpected collection: ${name}`);
+      },
+    };
+
+    const at = new Date("2026-12-17T14:00:00.000Z");
+    const first = await nextPosInvoiceNumber(fakeDb as never, {
+      businessId: "6a853cdefb266c4358beb548",
+      locationId: "6a858d389d37d436b1fc02b0",
+      finYear: "2026-2027",
+      at,
+    });
+    const second = await nextPosInvoiceNumber(fakeDb as never, {
+      businessId: "6a853cdefb266c4358beb548",
+      locationId: "6a858d389d37d436b1fc02b0",
+      finYear: "2026-2027",
+      at,
+    });
+
+    expect(first).toBe("WE/26/01000");
+    expect(second).toBe("WE/26/01001");
+    expect([...counters.keys()][0]).toBe(
+      "doc:Ecomm Invoice:WE/26/|6a853cdefb266c4358beb548|6a858ded9d37d436b1fc02dc|-",
+    );
   });
 });

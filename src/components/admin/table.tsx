@@ -1,14 +1,81 @@
 "use client";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-export interface Column<T> { key: string; label: string; className?: string; render?: (row: T) => React.ReactNode }
+export type SortDir = "asc" | "desc";
 
-export function Table<T extends { _id?: unknown; id?: string }>({ rows, columns, onRowClick, empty = "Nothing here yet.", loading, loadingText = "Loading…" }: { rows: T[]; columns: Column<T>[]; onRowClick?: (row: T) => void; empty?: string; loading?: boolean; loadingText?: string }) {
+export interface Column<T> {
+  key: string;
+  label: string;
+  className?: string;
+  sortable?: boolean;
+  sortKey?: string;
+  render?: (row: T) => React.ReactNode;
+}
+
+export function Table<T extends { _id?: unknown; id?: string }>({
+  rows,
+  columns,
+  onRowClick,
+  sortBy,
+  sortDir,
+  onSort,
+  empty = "Nothing here yet.",
+  loading,
+  loadingText = "Loading…",
+}: {
+  rows: T[];
+  columns: Column<T>[];
+  onRowClick?: (row: T) => void;
+  sortBy?: string;
+  sortDir?: SortDir;
+  onSort?: (key: string) => void;
+  empty?: string;
+  loading?: boolean;
+  loadingText?: string;
+}) {
   return (
     <div className="overflow-x-auto rounded-sm border border-line">
       <table className="w-full min-w-[640px] text-sm">
         <thead className="bg-ivory text-left text-[10px] uppercase tracking-[0.18em] text-muted">
-          <tr>{columns.map((c) => <th key={c.key} className={cn("px-3 py-2 font-medium", c.className)}>{c.label}</th>)}</tr>
+          <tr>
+            {columns.map((c) => {
+              const targetKey = c.sortKey ?? c.key;
+              const isSortable = Boolean(c.sortable && onSort);
+              const isActive = isSortable && sortBy === targetKey;
+              return (
+                <th
+                  key={c.key}
+                  aria-sort={isSortable ? (isActive ? (sortDir === "asc" ? "ascending" : "descending") : "none") : undefined}
+                  className={cn("px-3 py-2 font-medium whitespace-nowrap", c.className)}
+                >
+                  {isSortable ? (
+                    <button
+                      type="button"
+                      onClick={() => onSort?.(targetKey)}
+                      className={cn(
+                        "group inline-flex items-center gap-1 uppercase tracking-[0.18em] transition-colors hover:text-ink",
+                        isActive && "font-semibold text-maroon",
+                      )}
+                    >
+                      <span>{c.label}</span>
+                      {isActive ? (
+                        sortDir === "asc" ? (
+                          <ArrowUp className="h-3 w-3 shrink-0" aria-hidden />
+                        ) : (
+                          <ArrowDown className="h-3 w-3 shrink-0" aria-hidden />
+                        )
+                      ) : (
+                        <ArrowUpDown className="h-3 w-3 shrink-0 opacity-40 transition-opacity group-hover:opacity-80" aria-hidden />
+                      )}
+                    </button>
+                  ) : (
+                    c.label
+                  )}
+                </th>
+              );
+            })}
+          </tr>
         </thead>
         <tbody className="divide-y divide-line">
           {loading && <tr><td colSpan={columns.length} className="px-3 py-6 text-center text-muted">{loadingText}</td></tr>}

@@ -543,11 +543,47 @@ async function findOrCreateEcomCustomer(
   return { customer: { _id: res.insertedId, ...newCustomer }, created: true };
 }
 
-/** Exact port of ERP `lib/docnumber.js` + `models/Counter.js` for POS invoice numbering. */
-async function nextPosInvoiceNumber(
+async function findActiveDocSetup(
+  docSetupCol: ReturnType<Db["collection"]>,
+  docType: string,
+  bizOr: Record<string, unknown>[],
+  locOr: Record<string, unknown>[],
+  finYear: string,
+) {
+  return (
+    (await docSetupCol.findOne({
+      documentType: docType,
+      $and: [{ $or: bizOr }, { $or: locOr }],
+      finYear,
+      status: { $ne: false },
+    })) ||
+    (await docSetupCol.findOne({
+      documentType: docType,
+      $and: [{ $or: bizOr }, { $or: locOr }],
+      status: { $ne: false },
+    })) ||
+    (await docSetupCol.findOne({
+      documentType: docType,
+      $or: bizOr,
+      finYear,
+      status: { $ne: false },
+    })) ||
+    (await docSetupCol.findOne({
+      documentType: docType,
+      $or: bizOr,
+      status: { $ne: false },
+    }))
+  );
+}
+
+export function formatDocNumber(prefix: string, seq: number, pad: number, suffix: string): string {
+  return `${prefix}${String(seq).padStart(pad, "0")}${suffix}`;
+}
+
+async function resolveInvoiceNumberSpec(
   erpDb: Db,
   params: { businessId: string; locationId: string; finYear: string; at?: Date },
-): Promise<string> {
+) {
   const at = params.at ?? new Date();
   const docSetupCol = erpDb.collection("docsetup");
   const counterCol = erpDb.collection("counter");
@@ -561,50 +597,41 @@ async function nextPosInvoiceNumber(
   ];
   const locOr = [{ locationId: toObjectIdOrString(params.locationId) }, { locationId: params.locationId }];
 
-  const setup =
-    (await docSetupCol.findOne({
-      documentType: "POS",
-      $and: [{ $or: bizOr }, { $or: locOr }],
-      finYear: params.finYear,
-      status: { $ne: false },
-    })) ||
-    (await docSetupCol.findOne({
-      documentType: "POS",
-      $and: [{ $or: bizOr }, { $or: locOr }],
-      status: { $ne: false },
-    })) ||
-    (await docSetupCol.findOne({
-      documentType: "POS",
-      $or: bizOr,
-      finYear: params.finYear,
-      status: { $ne: false },
-    })) ||
-    (await docSetupCol.findOne({
-      documentType: "POS",
-      $or: bizOr,
-      status: { $ne: false },
-    }));
+  const preferredDocType = (process.env.ERP_POS_DOC_TYPE || "").trim();
+  const candidateTypes = preferredDocType ? [preferredDocType] : ["Ecomm Invoice", "POS"];
+
+  let setup: AnyDoc | null = null;
+  let matchedType = candidateTypes[candidateTypes.length - 1];
+  for (const docType of candidateTypes) {
+    setup = await findActiveDocSetup(docSetupCol, docType, bizOr, locOr, params.finYear);
+    if (setup) {
+      matchedType = String(setup.documentType || docType);
+      break;
+    }
+  }
 
   const prefix = setup ? expandDocTokens(String(setup.prefix || ""), params.finYear, at) : "";
   const suffix = setup ? expandDocTokens(String(setup.suffix || ""), params.finYear, at) : "";
   const pad = Number(setup?.autoNumberLength) || 4;
   const start = Number(setup?.startFrom) || 1;
   const validity = String(setup?.validity || "Yearly");
+  const counterLocationId = setup?.locationId ? String(setup.locationId) : params.locationId;
 
   const { key, scope } = buildCounterScopeAndKey({
     validity,
     prefix,
-    docType: "POS",
+    docType: matchedType,
     businessId: params.businessId,
-    locationId: params.locationId,
+    locationId: counterLocationId,
     finYear: params.finYear,
     at,
   });
 
-  // Seed floor once from existing POS invoices so an un-initialized counter never restarts at 1.
-  const existingCounter = await counterCol.findOne({ key }, { projection: { _id: 1 } });
+  const existingCounter = await counterCol.findOne({ key }, { projection: { _id: 1, seq: 1 } });
   let floor = Math.max(0, start - 1);
-  if (!existingCounter && prefix) {
+  if (existingCounter && Number.isFinite(Number(existingCounter.seq))) {
+    floor = Math.max(floor, Number(existingCounter.seq));
+  } else if (prefix) {
     const existingBills = await posCol
       .find(
         {
@@ -621,7 +648,34 @@ async function nextPosInvoiceNumber(
     }
   }
 
-  if (floor > 0) {
+  return { docType: matchedType, prefix, suffix, pad, key, scope, floor, hasCounter: Boolean(existingCounter) };
+}
+
+/** Read-only preview of the current invoice series and sequence floor (no DB writes). */
+export async function previewInvoiceNumberPlan(
+  erpDb: Db,
+  params: { businessId?: string; locationId?: string; finYear?: string; at?: Date } = {},
+) {
+  const scopeIds = await resolvePosScope(erpDb);
+  const at = params.at ?? new Date();
+  return resolveInvoiceNumberSpec(erpDb, {
+    businessId: params.businessId ?? scopeIds.businessId,
+    locationId: params.locationId ?? scopeIds.locationId,
+    finYear: params.finYear ?? erpFinancialYear(at),
+    at,
+  });
+}
+
+/** Exact port of ERP `lib/docnumber.js` + `models/Counter.js`; prefers `Ecomm Invoice` (`WE/[YY]/`) before falling back to `POS`. */
+export async function nextPosInvoiceNumber(
+  erpDb: Db,
+  params: { businessId: string; locationId: string; finYear: string; at?: Date },
+): Promise<string> {
+  const counterCol = erpDb.collection("counter");
+  const spec = await resolveInvoiceNumberSpec(erpDb, params);
+  const { prefix, suffix, pad, key, scope, floor, hasCounter } = spec;
+
+  if (!hasCounter && floor > 0) {
     await counterCol.updateOne(
       { key },
       {
