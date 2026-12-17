@@ -96,6 +96,17 @@ export function inclusiveGst(gross: number, ratePercent: number): number {
   return r2(gross - gross / (1 + rate / 100));
 }
 
+/** Shipping charges are GST-inclusive; rate configurable, default 18% (CGST+SGST or IGST). */
+export const SHIPPING_GST_RATE = Number(process.env.SHIPPING_GST_RATE) > 0 ? Number(process.env.SHIPPING_GST_RATE) : 18;
+
+/** SAC code fixed for all courier/shipping charges, configurable via env. */
+export const SHIPPING_SAC = (process.env.SHIPPING_SAC || "996812").trim() || "996812";
+
+/** GST already inside a GST-inclusive shipping charge, plus its taxable value. */
+export function calcShipping(amount: number) {
+  return lineTax(Math.max(0, Number(amount) || 0), SHIPPING_GST_RATE);
+}
+
 export interface TaxGroup {
   rate: number;
   taxableValue: number;
@@ -127,7 +138,7 @@ export function taxBreakdown(
   const stored = r2(Number(orderGstTotal) || 0);
 
   return [...byRate.entries()]
-    .sort((a, b) => b[0] - a[0])
+    .sort((a, b) => a[0] - b[0])
     .map(([rate, v]) => {
       const gst = totalRaw > 0 ? r2((v.gst / totalRaw) * stored) : 0;
       const cgst = intraState ? r2(gst / 2) : 0;
@@ -160,4 +171,35 @@ export function lineTax(amount: number, ratePercent: number) {
   const taxable = r2(gross / (1 + rate / 100));
   const gst = r2(gross - taxable);
   return { rate, gross, taxable, gst };
+}
+
+/** Allocate inclusive shipping across the order's configured product GST rates. */
+export function allocateShippingByRate(
+  shippingAmount: number,
+  products: { amount: number; gstPercent: number }[],
+): { amount: number; gstPercent: number }[] {
+  const shipping = r2(Math.max(0, shippingAmount));
+  if (!shipping) return [];
+
+  const weights = new Map<number, number>();
+  for (const product of products) {
+    const rate = Number.isFinite(product.gstPercent) && product.gstPercent > 0
+      ? product.gstPercent
+      : ERP_DEFAULT_GST_RATE;
+    const amount = Math.max(0, Number(product.amount) || 0);
+    if (amount > 0) weights.set(rate, (weights.get(rate) ?? 0) + amount);
+  }
+
+  const entries = [...weights.entries()];
+  if (!entries.length) return [{ amount: shipping, gstPercent: ERP_DEFAULT_GST_RATE }];
+
+  const totalWeight = entries.reduce((sum, [, weight]) => sum + weight, 0);
+  let allocated = 0;
+  return entries.map(([gstPercent, weight], index) => {
+    const amount = index === entries.length - 1
+      ? r2(shipping - allocated)
+      : r2((shipping * weight) / totalWeight);
+    allocated = r2(allocated + amount);
+    return { amount, gstPercent };
+  });
 }

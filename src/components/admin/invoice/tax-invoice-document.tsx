@@ -1,4 +1,6 @@
-import { Barcode } from "@/components/ui/barcode";
+import { InvoiceBarcodeBlock } from "@/components/admin/invoice/invoice-barcode-block";
+import { ShippingChargesTable } from "@/components/admin/invoice/shipping-charges-table";
+import { lineTax, SHIPPING_GST_RATE } from "@/lib/invoice/calculate";
 import { formatINR } from "@/lib/utils";
 import type { InvoiceSnapshot } from "@/lib/invoice/build";
 import type { Address } from "@/domain/types";
@@ -8,9 +10,10 @@ const INK = "#1f1b24";
 const MUTED = "#6b6672";
 const LINE = "#d9d2d5";
 
+const safeNumber = (n: number) => (Number.isFinite(n) ? n : 0);
 const money = (n: number) =>
-  Math.round((Number.isFinite(n) ? n : 0) * 100) % 100 === 0 ? formatINR(n) : formatINR(n, { decimals: 2 });
-const money2 = (n: number) => formatINR(n, { decimals: 2 });
+  Math.round(safeNumber(n) * 100) % 100 === 0 ? formatINR(safeNumber(n)) : formatINR(safeNumber(n), { decimals: 2 });
+const money2 = (n: number) => formatINR(safeNumber(n), { decimals: 2 });
 const dash = (v?: string | null) => (v && String(v).trim() ? String(v) : "—");
 
 const dateOnly = (iso?: string | null) =>
@@ -61,7 +64,53 @@ function PartyBlock({ heading, address, extra }: { heading: string; address: Add
 }
 
 export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) {
-  const { business, customer, items, totals, payment, tax } = snapshot;
+  const { business, items, totals, payment, tax } = snapshot;
+
+  const qrPayload = {
+    invoiceType: "TAX_INVOICE",
+    invoiceNo: snapshot.invoiceNo,
+    invoiceDate: snapshot.invoiceDate,
+    orderNo: snapshot.orderNo,
+    orderDate: snapshot.orderDate,
+    seller: {
+      name: business.name,
+      legalName: business.legalName,
+      address: business.address,
+      gstin: business.gstin,
+      state: business.state,
+      stateCode: business.stateCode,
+      phone: business.phone,
+      email: business.email,
+      website: business.website,
+    },
+    customer: snapshot.customer,
+    billedTo: snapshot.billingAddress,
+    shippedTo: snapshot.shippingAddress,
+    placeOfSupply: snapshot.placeOfSupply,
+    shipment: snapshot.shipment,
+    items: items.map((item) => ({
+      name: item.name,
+      itemCode: item.itemCode,
+      hsnCode: item.hsnCode,
+      qty: item.qty,
+      unit: item.unit,
+      rate: item.rate,
+      grossAmount: item.grossAmount,
+      discount: item.discount,
+      gstPercent: item.gstPercent,
+      taxableValue: item.taxableValue,
+      cgst: item.cgst,
+      sgst: item.sgst,
+      igst: item.igst,
+      totalAmount: item.totalAmount,
+    })),
+    totals,
+    tax,
+    payment,
+  };
+
+  // Shipping is GST-inclusive at 18%: back out the GST already inside the charge.
+  const shippingTax = lineTax(totals.shippingCharge, SHIPPING_GST_RATE);
 
   return (
     <article
@@ -144,7 +193,6 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
         <PartyBlock
           heading="Details of receiver (billed to)"
           address={snapshot.billingAddress}
-          extra={<p style={{ margin: 0 }}>Customer ID: {dash(customer.customerId)}</p>}
         />
         <PartyBlock
           heading="Details of receiver (ship to)"
@@ -195,6 +243,9 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
         </tbody>
       </table>
 
+      {/* Shipping charges — separate table on the same column grid */}
+      <ShippingChargesTable amount={totals.shippingCharge} cell={cell} variant="tax" />
+
       {/* Tax table */}
       <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "8px", fontSize: "8px" }}>
         <thead>
@@ -203,8 +254,8 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
             <th style={{ ...th }}>Taxable Value</th>
             <th style={{ ...th }}>CGST %</th>
             <th style={{ ...th }}>CGST Amt</th>
-            <th style={{ ...th }}>SGST/UTGST %</th>
-            <th style={{ ...th }}>SGST/UTGST Amt</th>
+            <th style={{ ...th }}>SGST %</th>
+            <th style={{ ...th }}>SGST Amt</th>
             <th style={{ ...th }}>IGST %</th>
             <th style={{ ...th }}>IGST Amt</th>
           </tr>
@@ -250,6 +301,7 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
           <p style={label}>Payment</p>
           <p style={{ margin: "2px 0 0", lineHeight: 1.6 }}>
             Mode: <b>{payment.mode}</b> · Status: <b>{payment.status}</b>
+            {payment.amountReceived > 0 ? <> – Amount Received: <b>{money2(payment.amountReceived)}</b></> : null}
             {payment.transactionId ? (
               <>
                 <br />
@@ -269,17 +321,27 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
         </div>
         <table style={{ borderCollapse: "collapse", minWidth: "78mm", fontSize: "8.5px" }}>
           <tbody>
-            {[
+            {([
               ["Total product amount", money2(totals.subTotal)],
               ["Product discount", totals.lineDiscount ? `− ${money2(totals.lineDiscount)}` : money2(0)],
               ["Bill discount", totals.billDiscount ? `− ${money2(totals.billDiscount)}` : money2(0)],
+              [
+                "Shipping charges",
+                <>
+                  {money2(totals.shippingCharge)}
+                  {totals.shippingCharge > 0 && (
+                    <span style={{ display: "block", fontSize: "7px", fontWeight: 400, color: MUTED, marginTop: "1px" }}>
+                      (Includes GST {money2(shippingTax.gst)} · Taxable {money2(shippingTax.taxable)})
+                    </span>
+                  )}
+                </>,
+              ],
               ["Taxable value", money2(totals.taxableValue)],
               ["CGST", money2(totals.cgst)],
-              ["SGST / UTGST", money2(totals.sgst)],
+              ["SGST", money2(totals.sgst)],
               ["IGST", money2(totals.igst)],
-              ["Shipping charges", money2(totals.shippingCharge)],
               ["Round off", money2(totals.roundOff)],
-            ].map(([name, value]) => (
+            ] as [string, React.ReactNode][]).map(([name, value]) => (
               <tr key={name}>
                 <td style={{ ...cell, color: MUTED }}>{name}</td>
                 <td style={{ ...cell, textAlign: "right" }}>{value}</td>
@@ -301,12 +363,8 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
         </table>
       </div>
 
-      {/* Barcodes */}
-      <div style={{ marginTop: "10px", display: "flex", flexWrap: "wrap", gap: "10px", alignItems: "flex-end" }}>
-        {items.flatMap((item) =>
-          item.barcodes.map((b) => <Barcode key={`${item.itemCode}-${b.barcode}`} value={b.barcode} height={30} moduleWidth={1} />),
-        )}
-      </div>
+      {/* Invoice barcode — full invoice payload, centred at the bottom */}
+      <InvoiceBarcodeBlock payload={qrPayload} reference={snapshot.invoiceNo} />
 
       {/* Footer */}
       <div
@@ -322,18 +380,22 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
         }}
       >
         <p style={{ margin: 0, lineHeight: 1.6 }}>
-          <b style={{ color: MAROON }}>{business.name}</b> · {business.legalName}
+          <b style={{ color: MAROON }}>{business.name}</b> by {business.legalName}
           <br />
           {business.address}
           <br />
           Phone: {dash(business.phone)} · Email: {business.email} · {business.website}
         </p>
         <div style={{ textAlign: "right" }}>
-          <p style={{ margin: 0, fontWeight: 700 }}>For {business.name}</p>
-          <div style={{ height: "14mm" }} />
+          <p style={{ margin: 0, fontWeight: 700 }}>For {business.legalName}</p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/signature.png" alt="Authorised signature" style={{ display: "block", height: "14mm", width: "auto", margin: "0 0 0 auto" }} />
           <p style={{ margin: 0, borderTop: `1px solid ${INK}`, paddingTop: "2px" }}>Authorised signatory</p>
         </div>
       </div>
+
+      {/* E.&O.E. — extreme bottom-left */}
+      <p style={{ margin: "8px 0 0", fontSize: "7.5px", color: "#3d3842", textAlign: "left" }}>E.&O.E.</p>
     </article>
   );
 }

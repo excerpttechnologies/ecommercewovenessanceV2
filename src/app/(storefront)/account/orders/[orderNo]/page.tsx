@@ -152,7 +152,7 @@ import { getOrders } from "@/repositories";
 import { Badge } from "@/components/ui/badge";
 import { orderTone } from "@/components/account/order-status";
 import { AccountCard, AccountCardTitle } from "@/components/account/account-card";
-import { OrderSubtotal } from "@/components/account/order-subtotal";
+import { OrderSubtotal, IncludedGstNote } from "@/components/account/order-subtotal";
 import { InvoiceButton, GiftReceiptButton } from "@/components/account/order-actions";
 import { OrderItemImage } from "@/components/ui/order-item-image";
 import { resolveOrderImages } from "@/lib/order-image-resolver";
@@ -403,7 +403,7 @@ export default async function OrderPage({ params }: { params: Promise<{ orderNo:
             )}
             <div className="flex justify-between">
               <dt className="text-muted">Shipping</dt>
-              <dd>{order.shippingCharge ? formatINR(order.shippingCharge) : <span className="font-medium text-emerald-700">Free</span>}</dd>
+              <dd className="text-right">{order.shippingCharge ? <>{formatINR(order.shippingCharge)}<IncludedGstNote gross={order.shippingCharge} /></> : <span className="font-medium text-emerald-700">Free</span>}</dd>
             </div>
             <div className="!mt-5 flex items-center justify-between rounded-2xl bg-maroon/[0.06] px-4 py-4 font-bold">
               <dt className="text-ink">Total</dt><dd className="text-2xl text-maroon">{formatINR(order.netAmount)}</dd>
