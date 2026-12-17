@@ -1,4 +1,6 @@
 import { Barcode } from "@/components/ui/barcode";
+import { InvoiceBarcodeBlock } from "@/components/admin/invoice/invoice-barcode-block";
+import { ShippingChargesTable } from "@/components/admin/invoice/shipping-charges-table";
 import { formatINR } from "@/lib/utils";
 import type { ShippingInvoiceData } from "@/lib/invoice/build";
 
@@ -8,8 +10,11 @@ const MUTED = "#6b6672";
 const LINE = "#d9d2d5";
 
 const dash = (v?: string | null) => (v && String(v).trim() ? String(v) : "Not available");
-const money = (n: number) =>
-  Math.round((Number.isFinite(n) ? n : 0) * 100) % 100 === 0 ? formatINR(n) : formatINR(n, { decimals: 2 });
+const money = (n: number) => {
+  const safe = Number.isFinite(n) ? n : 0;
+  return Math.round(safe * 100) % 100 === 0 ? formatINR(safe) : formatINR(safe, { decimals: 2 });
+};
+const money2 = (n: number) => formatINR(Number.isFinite(n) ? n : 0, { decimals: 2 });
 
 const cell: React.CSSProperties = { border: `1px solid ${LINE}`, padding: "5px 6px", verticalAlign: "top" };
 const th: React.CSSProperties = {
@@ -49,6 +54,37 @@ export function ShippingInvoiceDocument({ data }: { data: ShippingInvoiceData })
     minute: "2-digit",
   });
 
+  const qrPayload = {
+    invoiceType: "SHIPPING_INVOICE",
+    shippingRef: data.shippingRef,
+    generatedAt: data.generatedAt,
+    orderNo: data.orderNo,
+    seller: {
+      name: business.name,
+      legalName: business.legalName,
+      address: business.address,
+      gstin: business.gstin,
+      state: business.state,
+      stateCode: business.stateCode,
+      phone: business.phone,
+      email: business.email,
+      website: business.website,
+    },
+    customer: data.customer,
+    deliveryAddress,
+    shipment,
+    payment,
+    shippingCharge: data.shippingCharge,
+    items: items.map((item) => ({
+      name: item.name,
+      itemCode: item.itemCode,
+      barcode: item.barcode,
+      qty: item.qty,
+      unit: item.unit,
+      declaredValue: item.declaredValue,
+    })),
+  };
+
   return (
     <article
       className="invoice-sheet"
@@ -65,11 +101,24 @@ export function ShippingInvoiceDocument({ data }: { data: ShippingInvoiceData })
       }}
     >
       <div style={{ display: "flex", justifyContent: "space-between", gap: "10mm", alignItems: "flex-start" }}>
-        <img
-          src={business.logo}
-          alt={`${business.name} and ${business.legalName}`}
-          style={{ display: "block", width: "78mm", height: "auto" }}
-        />
+        <div style={{ width: "78mm" }}>
+          <img
+            src={business.logo}
+            alt={`${business.name} and ${business.legalName}`}
+            style={{ display: "block", width: "100%", height: "auto" }}
+          />
+          <p style={{ margin: "4px 0 0", fontSize: "8px", lineHeight: 1.5 }}>
+            <b style={{ textTransform: "uppercase" }}>{business.name}</b>
+            <br />
+            {business.address}
+            <br />
+            GSTIN: <b>{dash(business.gstin)}</b>
+            <br />
+            State: {dash(business.state)} · State Code: {dash(business.stateCode)}
+            <br />
+            Ph: {dash(business.phone)} · {business.email}
+          </p>
+        </div>
         <div style={{ textAlign: "right" }}>
           <p style={{ margin: 0, fontSize: "17px", fontWeight: 800, letterSpacing: "0.2em", color: MAROON }}>SHIPPING INVOICE</p>
           <p style={{ margin: "4px 0 0", fontSize: "9px", lineHeight: 1.6 }}>
@@ -162,6 +211,9 @@ export function ShippingInvoiceDocument({ data }: { data: ShippingInvoiceData })
         </tbody>
       </table>
 
+      {/* Shipping charges — separate table on the same column grid */}
+      <ShippingChargesTable amount={data.shippingCharge} cell={cell} variant="shipping" />
+
       {/* AWB barcode */}
       <div style={{ marginTop: "12px", display: "flex", gap: "10px", alignItems: "flex-end", justifyContent: "space-between" }}>
         <div>
@@ -178,20 +230,32 @@ export function ShippingInvoiceDocument({ data }: { data: ShippingInvoiceData })
         </div>
       </div>
 
+      {/* Invoice barcode — full invoice payload, centred at the bottom */}
+      <InvoiceBarcodeBlock payload={qrPayload} reference={data.shippingRef} />
+
       <div
         style={{
           marginTop: "12px",
           borderTop: `1px solid ${LINE}`,
           paddingTop: "6px",
+          display: "flex",
+          justifyContent: "space-between",
+          gap: "10mm",
           fontSize: "8px",
           color: "#3d3842",
-          lineHeight: 1.6,
         }}
       >
-        <p style={{ margin: 0 }}>
-          <b style={{ color: MAROON }}>{business.name}</b> · {business.website} · Phone: {dash(business.phone)} · {business.email}
+        <p style={{ margin: 0, lineHeight: 1.6 }}>
+          <b style={{ color: MAROON }}>{business.name}</b> by {business.legalName} · {business.website} · Phone: {dash(business.phone)} · {business.email}
+          <br />
+          {business.address}
         </p>
-        <p style={{ margin: 0 }}>{business.address}</p>
+        <div style={{ textAlign: "right" }}>
+          <p style={{ margin: 0, fontWeight: 700 }}>For {business.legalName}</p>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/signature.png" alt="Authorised signature" style={{ display: "block", height: "14mm", width: "auto", margin: "0 0 0 auto" }} />
+          <p style={{ margin: 0, borderTop: `1px solid ${INK}`, paddingTop: "2px" }}>Authorised signatory</p>
+        </div>
       </div>
     </article>
   );

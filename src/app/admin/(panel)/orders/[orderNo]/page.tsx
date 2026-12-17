@@ -85,7 +85,7 @@ import { SHIPPING_STATUS_LABELS } from "@/lib/order-shipping";
 import type { OrderSummary } from "@/lib/order-summary";
 import { PageHeader } from "@/components/admin/table";
 import { OrderTimeline, orderTone } from "@/components/account/order-status";
-import { OrderSubtotal } from "@/components/account/order-subtotal";
+import { OrderSubtotal, IncludedGstNote } from "@/components/account/order-subtotal";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 
 type Detail = Order & {
@@ -290,7 +290,7 @@ export default function OrderDetail() {
             <tfoot className="text-sm">
               <OrderSubtotal layout="table" subtotal={o.summary?.subTotal ?? o.subTotal} gstTotal={o.summary?.gstTotal ?? o.gstTotal} />
               {(o.summary?.discountTotal ?? o.discountTotal) > 0 && <tr><td colSpan={3} className="text-right text-muted">Discount</td><td className="text-right">− {formatINR(o.summary?.discountTotal ?? o.discountTotal)}</td></tr>}
-              <tr><td colSpan={3} className="text-right text-muted">Shipping</td><td className="text-right">{formatINR(o.summary?.shippingCharge ?? o.shippingCharge)}</td></tr>
+              <tr><td colSpan={3} className="text-right text-muted">Shipping</td><td className="text-right">{formatINR(o.summary?.shippingCharge ?? o.shippingCharge)}<IncludedGstNote gross={o.summary?.shippingCharge ?? o.shippingCharge} /></td></tr>
               <tr className="font-medium"><td colSpan={3} className="text-right">Total</td><td className="text-right">{formatINR(o.summary?.netAmount ?? o.netAmount)}</td></tr>
             </tfoot>
           </table>
@@ -317,10 +317,10 @@ export default function OrderDetail() {
           <div className="space-y-2 rounded-sm border border-line p-4 text-sm">
             <p className="text-[10px] uppercase tracking-widest text-muted">Invoices</p>
             <button className={btnMain} disabled={invoiceBusy} onClick={generateTaxInvoice}>
-              {invoiceBusy ? "Generating…" : "Generate Tax Invoice"}
+              {invoiceBusy ? "Opening…" : "Print Tax Invoice"}
             </button>
             <button className={btn} onClick={generateShippingInvoice}>
-              Generate Shipping Invoice
+              Print Shipping Invoice
             </button>
             <p className="text-xs text-muted">
               Both open as A4 documents in a new tab. The tax invoice is numbered once and keeps the same

@@ -24,7 +24,7 @@ export default async function TaxInvoicePage({ params }: { params: Promise<{ ord
         <style>{A4_PRINT_CSS}</style>
         <h1 className="text-lg font-semibold text-ink">No tax invoice yet</h1>
         <p className="mt-2 text-sm text-muted">
-          Use “Generate Tax Invoice” on the order page. An issued tax invoice keeps its number.
+          Use “Print Tax Invoice” on the order page. An issued tax invoice keeps its number.
         </p>
         <Link
           href={`/admin/orders/${encodeURIComponent(decoded)}`}

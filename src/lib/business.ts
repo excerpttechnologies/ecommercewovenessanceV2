@@ -1,8 +1,8 @@
 import type { SiteSettings } from "@/repositories/web/site.repository";
 
-const DEFAULT_ADDRESS = "1ST FLOOR 4T, BLOCK 34, 27th Cross, 4th T Block East, 4th Block, Jayanagar, Bengaluru, Karnataka 560011";
-const DEFAULT_PHONE = "9945158629";
-const DEFAULT_EMAIL = "hello@wovenessence.in";
+export const DEFAULT_BUSINESS_ADDRESS = "1ST FLOOR 4T, BLOCK 34, 27th Cross, 4th T Block East, 4th Block, Jayanagar, Bengaluru, Karnataka 560011";
+export const DEFAULT_BUSINESS_PHONE = "9945158629";
+export const DEFAULT_BUSINESS_EMAIL = "hello@wovenessence.in";
 const DEFAULT_HOURS = "Mon–Sat, 10:30 am – 8:30 pm";
 const DEFAULT_INSTAGRAM = "https://www.instagram.com/templefabrics?vrfl=eXoyOXo5MzQyamNu";
 
@@ -25,13 +25,13 @@ export interface BusinessInfo {
 /** Store contact details for the footer and structured data, with the seeded placeholders replaced. */
 export function businessInfo(settings: Pick<SiteSettings, "contact" | "social">): BusinessInfo {
   const contact = settings.contact;
-  const address = contact?.address && !PLACEHOLDER_ADDRESSES.has(contact.address) ? contact.address : DEFAULT_ADDRESS;
-  const phone = contact?.phone && contact.phone !== "+91 80 4000 0000" ? contact.phone : DEFAULT_PHONE;
+  const address = contact?.address && !PLACEHOLDER_ADDRESSES.has(contact.address) ? contact.address : DEFAULT_BUSINESS_ADDRESS;
+  const phone = contact?.phone && contact.phone !== "+91 80 4000 0000" ? contact.phone : DEFAULT_BUSINESS_PHONE;
   const instagram = settings.social?.instagram && settings.social.instagram !== "https://instagram.com/wovenessence" ? settings.social.instagram : DEFAULT_INSTAGRAM;
   return {
     address,
     phone,
-    email: contact?.email || DEFAULT_EMAIL,
+    email: contact?.email || DEFAULT_BUSINESS_EMAIL,
     hours: contact?.hours || DEFAULT_HOURS,
     instagram,
     facebook: settings.social?.facebook || undefined,

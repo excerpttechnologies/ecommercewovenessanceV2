@@ -440,7 +440,7 @@ import { formatINR } from "@/lib/utils";
 import { AutoRefresh } from "@/components/ui/auto-refresh";
 import { OrderItemImage } from "@/components/ui/order-item-image";
 import { resolveOrderImages } from "@/lib/order-image-resolver";
-import { OrderSubtotal } from "@/components/account/order-subtotal";
+import { OrderSubtotal, IncludedGstNote } from "@/components/account/order-subtotal";
 import type { OrderStatus } from "@/domain/types";
 
 export const metadata: Metadata = { title: "Order placed", robots: { index: false } };
@@ -677,7 +677,7 @@ export default async function Success({ params }: { params: Promise<{ orderNo: s
           <dl className="space-y-2 text-sm">
             <OrderSubtotal subtotal={order.subTotal} gstTotal={order.gstTotal} label="Subtotal" />
             {order.discountTotal > 0 && <div className="flex justify-between"><dt className="text-[#6b7280]">Discount{order.couponCode ? ` (${order.couponCode})` : ""}</dt><dd className="text-[#0b7a3b]">− {formatINR(order.discountTotal)}</dd></div>}
-            <div className="flex justify-between"><dt className="text-[#6b7280]">Shipping</dt><dd>{order.shippingCharge ? formatINR(order.shippingCharge) : "Free"}</dd></div>
+            <div className="flex justify-between"><dt className="text-[#6b7280]">Shipping</dt><dd className="text-right">{order.shippingCharge ? <>{formatINR(order.shippingCharge)}<IncludedGstNote gross={order.shippingCharge} /></> : "Free"}</dd></div>
             <div className="flex justify-between border-t border-[#e5e7eb] pt-2 text-base font-semibold"><dt>Total</dt><dd>{formatINR(order.netAmount)}</dd></div>
           </dl>
         </Collapsible>
