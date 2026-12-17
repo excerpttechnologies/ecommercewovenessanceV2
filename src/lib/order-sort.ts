@@ -56,7 +56,7 @@ export function sortSummarisedOrders<T extends Order & { summary: OrderSummary }
     let diff = 0;
     switch (sortBy) {
       case "orderNo":
-        diff = compareText(a.orderNo, b.orderNo);
+        diff = compareText(a.erpInvoiceNo ?? "", b.erpInvoiceNo ?? "");
         break;
       case "createdAt":
         diff = compareTime(a.createdAt, b.createdAt);

@@ -136,6 +136,21 @@ export const GET = handler(async (req: NextRequest) => {
         { $limit: windowSize },
       ]);
     }
+    if (mongoSort.isDisplayOrderSort) {
+      return Orders.aggregate<AnyDoc>(
+        [
+          { $match: filteredMatch },
+          {
+            $addFields: {
+              _sortOrderNo: { $ifNull: ["$erpInvoiceNo", ""] },
+            },
+          },
+          { $sort: mongoSort.sort },
+          { $limit: windowSize },
+        ],
+        { collation: { locale: "en", strength: 2 } },
+      );
+    }
     const query = Orders.find(filteredMatch);
     if (mongoSort.useCollation) query.collation({ locale: "en", strength: 2 });
     return query.sort(mongoSort.sort).limit(windowSize).lean<AnyDoc[]>();

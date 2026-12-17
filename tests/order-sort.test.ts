@@ -48,25 +48,35 @@ describe("parseOrderSort", () => {
 });
 
 describe("orderMongoSort", () => {
-  it("maps qty to aggregation sort, text columns to EN collation, and amounts directly", () => {
+  it("maps qty and orderNo to aggregation sorts, text columns to EN collation, and amounts directly", () => {
     expect(orderMongoSort("qty", "desc")).toEqual({
       sort: { _sortQty: -1, createdAt: -1, _id: -1 },
       isQtySort: true,
+      isDisplayOrderSort: false,
       useCollation: false,
+    });
+    expect(orderMongoSort("orderNo", "asc")).toEqual({
+      sort: { _sortOrderNo: 1, createdAt: -1, _id: -1 },
+      isQtySort: false,
+      isDisplayOrderSort: true,
+      useCollation: true,
     });
     expect(orderMongoSort("customer", "asc")).toEqual({
       sort: { "shippingAddress.name": 1, createdAt: -1, _id: -1 },
       isQtySort: false,
+      isDisplayOrderSort: false,
       useCollation: true,
     });
     expect(orderMongoSort("subTotal", "desc")).toEqual({
       sort: { subTotal: -1, createdAt: -1, _id: -1 },
       isQtySort: false,
+      isDisplayOrderSort: false,
       useCollation: false,
     });
     expect(orderMongoSort("shippingCharge", "asc")).toEqual({
       sort: { shippingCharge: 1, createdAt: -1, _id: -1 },
       isQtySort: false,
+      isDisplayOrderSort: false,
       useCollation: false,
     });
   });
@@ -76,6 +86,7 @@ describe("sortSummarisedOrders", () => {
   const sample = [
     makeOrder({
       orderNo: "WE-0001",
+      erpInvoiceNo: "WE/26/01000",
       createdAt: "2026-12-14T10:00:00.000Z",
       shippingAddress: { name: "Indu", phone: "1", line1: "a", city: "Bengaluru", state: "KA", pincode: "560001", country: "India" },
       items: [{ sku: "A", rate: 490, qty: 1.5, discount: 0, gst: 35, amount: 735 }],
@@ -100,6 +111,7 @@ describe("sortSummarisedOrders", () => {
     }),
     makeOrder({
       orderNo: "WE-0002",
+      erpInvoiceNo: "WE/26/01001",
       createdAt: "2026-12-15T10:00:00.000Z",
       shippingAddress: { name: "Divya", phone: "3", line1: "c", city: "Madurai", state: "TN", pincode: "625001", country: "India" },
       items: [{ sku: "C", rate: 640, qty: 1, discount: 0, gst: 30.48, amount: 640 }],
@@ -138,10 +150,10 @@ describe("sortSummarisedOrders", () => {
       "WE-0002",
       "WE-0001",
     ]);
-    expect(sortSummarisedOrders(sample, "orderNo", "desc").map((o) => o.orderNo)).toEqual([
-      "WE-0003",
-      "WE-0002",
-      "WE-0001",
+    expect(sortSummarisedOrders(sample, "orderNo", "desc").map((o) => o.erpInvoiceNo || "Not billed")).toEqual([
+      "WE/26/01001",
+      "WE/26/01000",
+      "Not billed",
     ]);
   });
 });

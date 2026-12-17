@@ -163,14 +163,12 @@ function OrdersInner() {
             key: "orderNo",
             label: "Order",
             sortable: true,
-            render: (o) => (
-              <>
-                <span className="font-medium whitespace-nowrap">{o.erpInvoiceNo || o.orderNo}</span>
-                {o.erpInvoiceNo && (
-                  <span className="block whitespace-nowrap font-mono text-[11px] text-muted">{o.orderNo}</span>
-                )}
-              </>
-            ),
+            render: (o) =>
+              o.erpInvoiceNo ? (
+                <span className="font-medium whitespace-nowrap">{o.erpInvoiceNo}</span>
+              ) : (
+                <span className="whitespace-nowrap text-xs text-muted">Not billed</span>
+              ),
           },
           {
             key: "createdAt",

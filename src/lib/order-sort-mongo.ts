@@ -13,20 +13,23 @@ const TEXT_SORT_KEYS = new Set<OrderSortKey>([
 export function orderMongoSort(sortBy: OrderSortKey, sortDir: OrderSortDir): {
   sort: Record<string, 1 | -1>;
   isQtySort: boolean;
+  isDisplayOrderSort: boolean;
   useCollation: boolean;
 } {
   const dir: 1 | -1 = sortDir === "asc" ? 1 : -1;
   const tieBreak: Record<string, 1 | -1> = { [O.createdAt]: -1, _id: -1 };
 
   if (sortBy === "qty") {
-    return { sort: { _sortQty: dir, ...tieBreak }, isQtySort: true, useCollation: false };
+    return { sort: { _sortQty: dir, ...tieBreak }, isQtySort: true, isDisplayOrderSort: false, useCollation: false };
+  }
+  if (sortBy === "orderNo") {
+    return { sort: { _sortOrderNo: dir, ...tieBreak }, isQtySort: false, isDisplayOrderSort: true, useCollation: true };
   }
   if (sortBy === "createdAt") {
-    return { sort: { [O.createdAt]: dir, _id: dir }, isQtySort: false, useCollation: false };
+    return { sort: { [O.createdAt]: dir, _id: dir }, isQtySort: false, isDisplayOrderSort: false, useCollation: false };
   }
 
-  const fieldMap: Record<Exclude<OrderSortKey, "qty" | "createdAt">, Record<string, 1 | -1>> = {
-    orderNo: { [O.orderNo]: dir },
+  const fieldMap: Record<Exclude<OrderSortKey, "qty" | "createdAt" | "orderNo">, Record<string, 1 | -1>> = {
     customer: { [`${O.shippingAddress}.${A.name}`]: dir },
     subTotal: { [O.subTotal]: dir },
     shippingCharge: { [O.shippingCharge]: dir },
@@ -39,6 +42,7 @@ export function orderMongoSort(sortBy: OrderSortKey, sortDir: OrderSortDir): {
   return {
     sort: { ...fieldMap[sortBy], ...tieBreak },
     isQtySort: false,
+    isDisplayOrderSort: false,
     useCollation: TEXT_SORT_KEYS.has(sortBy),
   };
 }
