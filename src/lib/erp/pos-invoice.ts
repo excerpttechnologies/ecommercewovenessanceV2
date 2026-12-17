@@ -436,6 +436,31 @@ async function nextEcomContactId(erpDb: Db, prefix: string): Promise<string> {
   return `${prefix}${highest + 1}`;
 }
 
+async function findExistingEcomCustomer(
+  col: ReturnType<Db["collection"]>,
+  typeId: unknown,
+  addr: AnyDoc,
+): Promise<AnyDoc | null> {
+  const rawPhone = toStr(addr.phone) ?? "";
+  const normPhone = normalizeMobile10(rawPhone);
+  const mobile = normPhone || rawPhone;
+  const phoneCandidates = [...new Set([rawPhone, normPhone, mobile].filter(Boolean))];
+  if (!phoneCandidates.length) return null;
+
+  return col.findOne({
+    contactKind: "Customer",
+    $or: [{ typeId }, { typeId: String(typeId) }],
+    $and: [
+      {
+        $or: [
+          ...(normPhone ? [{ normalizedMobile: normPhone }] : []),
+          { billingMobile: { $in: phoneCandidates } },
+        ],
+      },
+    ],
+  });
+}
+
 async function findOrCreateEcomCustomer(
   erpDb: Db,
   params: {
@@ -443,7 +468,7 @@ async function findOrCreateEcomCustomer(
     order: AnyDoc;
     email?: string;
   },
-): Promise<AnyDoc> {
+): Promise<{ customer: AnyDoc; created: boolean }> {
   const addr = params.order.shippingAddress ?? {};
   const rawPhone = toStr(addr.phone) ?? "";
   const normPhone = normalizeMobile10(rawPhone);
@@ -454,24 +479,9 @@ async function findOrCreateEcomCustomer(
 
   const { col } = await resolveContactCollection(erpDb);
 
-  const phoneCandidates = [...new Set([rawPhone, normPhone, mobile].filter(Boolean))];
-  if (phoneCandidates.length > 0) {
-    const existing = await col.findOne({
-      contactKind: "Customer",
-      $or: [{ typeId }, { typeId: String(typeId) }],
-      $and: [
-        {
-          $or: [
-            ...(normPhone ? [{ normalizedMobile: normPhone }] : []),
-            { billingMobile: { $in: phoneCandidates } },
-          ],
-        },
-      ],
-    });
-
-    if (existing) {
-      return existing;
-    }
+  const existing = await findExistingEcomCustomer(col, typeId, addr);
+  if (existing) {
+    return { customer: existing, created: false };
   }
 
   const now = new Date();
@@ -530,7 +540,7 @@ async function findOrCreateEcomCustomer(
   };
 
   const res = await col.insertOne(newCustomer);
-  return { _id: res.insertedId, ...newCustomer };
+  return { customer: { _id: res.insertedId, ...newCustomer }, created: true };
 }
 
 /** Exact port of ERP `lib/docnumber.js` + `models/Counter.js` for POS invoice numbering. */
@@ -880,7 +890,7 @@ export async function syncPaidOrderToErpPos(
     const paidAt = locked.paidAt ? new Date(locked.paidAt) : locked.createdAt ? new Date(locked.createdAt) : now;
     const finYear = erpFinancialYear(paidAt);
 
-    const erpCustomer = await findOrCreateEcomCustomer(erpDb, {
+    const { customer: erpCustomer } = await findOrCreateEcomCustomer(erpDb, {
       businessId,
       order: locked,
       email: toStr(webCustomer?.email),
@@ -951,4 +961,86 @@ export async function syncPaidOrderToErpPos(
     ).catch(() => {});
     throw error;
   }
+}
+
+export interface ErpCustomerSyncResult {
+  action: "matched" | "created" | "skipped";
+  reason?: string;
+  erpCustomerId?: string;
+  contactId?: string;
+  name?: string;
+  phone?: string;
+}
+
+/**
+ * Safe customer-only ERP sync for existing historical Paid orders:
+ * matches or creates an `E-COM` customer in `grooretailerp1.contact` and stores
+ * `erpCustomerId` on `woven_essence_web.orders` WITHOUT touching POS bills or stock.
+ */
+export async function syncPaidOrderCustomerToErp(
+  orderNo: string,
+  options: { apply?: boolean } = {},
+): Promise<ErpCustomerSyncResult> {
+  const apply = Boolean(options.apply);
+  const webConn = await getWebConnection();
+  const Orders = OrderModel(webConn);
+  const order = await Orders.findOne({ orderNo }).lean<AnyDoc>();
+  if (!order) return { action: "skipped", reason: "Order not found" };
+  if (order.paymentStatus !== "Paid") {
+    return { action: "skipped", reason: `Payment status is ${order.paymentStatus}` };
+  }
+
+  const erpConn = await getErpWriteConnection();
+  const erpDb = erpConn.db;
+  if (!erpDb) throw new Error("ERP database connection unavailable");
+
+  const { businessId } = await resolvePosScope(erpDb);
+  const addr = order.shippingAddress ?? {};
+  const name = (toStr(addr.name) ?? "Online Customer").trim();
+  const phone = normalizeMobile10(toStr(addr.phone)) || (toStr(addr.phone) ?? "");
+
+  if (!apply) {
+    const preferredId = (process.env.ERP_POS_CUSTOMER_TYPE_ID || DEFAULT_ECOM_TYPE_ID).trim();
+    const ctCol = erpDb.collection("contacttype");
+    const ecomType =
+      (await ctCol.findOne({ name: /^E-COM$/i, status: { $ne: "Inactive" } })) ||
+      (preferredId ? await ctCol.findOne({ _id: toObjectIdOrString(preferredId) as never }) : null);
+    const { col } = await resolveContactCollection(erpDb);
+    const existing = ecomType ? await findExistingEcomCustomer(col, ecomType._id, addr) : null;
+    if (existing) {
+      return {
+        action: "matched",
+        erpCustomerId: String(existing._id),
+        contactId: String(existing.contactId || ""),
+        name: String(existing.firstName || name),
+        phone,
+      };
+    }
+    return { action: "created", name, phone };
+  }
+
+  const webCustomer = order.customerId
+    ? await CustomerModel(webConn)
+        .findById(order.customerId)
+        .select("email")
+        .lean<AnyDoc>()
+        .catch(() => null)
+    : null;
+
+  const { customer, created } = await findOrCreateEcomCustomer(erpDb, {
+    businessId,
+    order,
+    email: toStr(webCustomer?.email),
+  });
+  const erpCustomerId = String(customer._id);
+
+  await Orders.updateOne({ orderNo }, { $set: { erpCustomerId } });
+
+  return {
+    action: created ? "created" : "matched",
+    erpCustomerId,
+    contactId: String(customer.contactId || ""),
+    name: String(customer.firstName || name),
+    phone,
+  };
 }
