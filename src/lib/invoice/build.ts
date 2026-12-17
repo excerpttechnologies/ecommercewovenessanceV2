@@ -1,5 +1,10 @@
 import { getWebConnection } from "@/lib/db";
-import { businessInfo } from "@/lib/business";
+import {
+  businessInfo,
+  DEFAULT_BUSINESS_ADDRESS,
+  DEFAULT_BUSINESS_EMAIL,
+  DEFAULT_BUSINESS_PHONE,
+} from "@/lib/business";
 import { mapOrder } from "@/lib/erp-mapping";
 import { summariseOrder } from "@/lib/order-summary";
 import { InvoiceModel, InvoiceSequenceModel } from "@/models/web/invoice.model";
@@ -11,6 +16,7 @@ import type { Address, BarcodeProduct, Order } from "@/domain/types";
 import {
   ERP_DEFAULT_GST_RATE,
   INVOICE_PREFIX,
+  SHIPPING_GST_RATE,
   formatInvoiceNo,
   formatShippingInvoiceNo,
   invoiceYearCode,
@@ -25,7 +31,7 @@ import {
 } from "./calculate";
 
 /** Bumped when the snapshot shape changes, so old invoices stay readable. */
-export const INVOICE_SNAPSHOT_VERSION = 2;
+export const INVOICE_SNAPSHOT_VERSION = 5;
 
 export interface InvoiceItemSnapshot {
   name: string;
@@ -130,6 +136,7 @@ export interface ShippingInvoiceData {
     prepaid: number;
     declaredValue: number;
   };
+  shippingCharge: number;
   items: {
     name: string;
     itemCode: string | null;
@@ -142,6 +149,8 @@ export interface ShippingInvoiceData {
 
 const WEBSITE = "www.wovenessence.in";
 const INVOICE_LOGO = "/logo-woven-essence.png";
+const DEFAULT_SELLER_GSTIN = "29AANFT6295P1ZW";
+const DEFAULT_SELLER_STATE = "Karnataka";
 
 function gatewayName(mode: string): string | null {
   switch (mode.toUpperCase()) {
@@ -210,7 +219,7 @@ async function loadOrderContext(orderNo: string): Promise<OrderContext | null> {
   ]);
 
   const biz = settings ? businessInfo(settings) : null;
-  const address = biz?.address ?? "";
+  const address = biz?.address || DEFAULT_BUSINESS_ADDRESS;
   const businessState = stateFromAddress(address);
 
   // Actual barcodes come from the stock allocations recorded when the order was placed.
@@ -246,16 +255,19 @@ async function loadOrderContext(orderNo: string): Promise<OrderContext | null> {
 
 function businessBlock(ctx: OrderContext): InvoiceSnapshot["business"] {
   const biz = ctx.settings ? businessInfo(ctx.settings) : null;
+  const gstin =
+    (ctx.settings?.contact as { gstin?: string } | undefined)?.gstin?.trim() || DEFAULT_SELLER_GSTIN;
+  const state = ctx.businessState || DEFAULT_SELLER_STATE;
   return {
     name: ctx.settings?.storeName || "Woven Essence",
     legalName: ctx.settings?.legalName || "Temple Fabrics",
     address: ctx.address,
-    phone: biz?.phone ?? "",
-    email: biz?.email ?? "hello@wovenessence.in",
+    phone: biz?.phone || DEFAULT_BUSINESS_PHONE,
+    email: biz?.email || DEFAULT_BUSINESS_EMAIL,
     website: WEBSITE,
-    gstin: (ctx.settings?.contact as { gstin?: string } | undefined)?.gstin?.trim() || null,
-    state: ctx.businessState,
-    stateCode: stateCode(ctx.businessState),
+    gstin,
+    state,
+    stateCode: stateCode(state) || gstin.slice(0, 2),
     logo: INVOICE_LOGO,
   };
 }
@@ -283,10 +295,11 @@ export async function buildInvoiceSnapshot(
   const placeOfSupply = order.shippingAddress.state || null;
   const intraState = isIntraState(ctx.businessState, placeOfSupply);
   const gstRates = new Map<string, number>();
-  for (const codes of ctx.itemBarcodes) {
+  for (const [index, codes] of ctx.itemBarcodes.entries()) {
     for (const code of codes) {
       const label = ctx.labelFor.get(code.barcode);
-      if (label?.gstPercent != null) gstRates.set(code.barcode, normalizeGstPercent(label.gstPercent));
+      const sku = String(order.items[index]?.sku ?? "").trim();
+      if (sku && label?.gstPercent != null) gstRates.set(sku, normalizeGstPercent(label.gstPercent));
     }
   }
   const summary = summariseOrder(order, { amountPaid: paidSoFar(doc, 0), gstRates });
@@ -304,7 +317,11 @@ export async function buildInvoiceSnapshot(
   };
 
   // Bill-level discount is spread across the lines so the tax table reconciles with the amount paid.
-  const itemAmountTotal = order.items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0) || 1;
+  const itemAmountTotal =
+    order.items.reduce(
+      (sum, item) => sum + (Number(item.amount) || Number(item.rate) * Number(item.qty) || 0),
+      0,
+    ) || 1;
   const items: InvoiceItemSnapshot[] = order.items.map((item, index) => {
     const codes = ctx.itemBarcodes[index] ?? [];
     const label = codes.map((c) => ctx.labelFor.get(c.barcode)).find(Boolean) as BarcodeProduct | undefined;
@@ -320,7 +337,7 @@ export async function buildInvoiceSnapshot(
       barcodes: codes,
       hsnCode: label?.hsnCode ?? null,
       mrp: null,
-      qty: item.qty,
+      qty: Number.isFinite(Number(item.qty)) ? Number(item.qty) : 0,
       unit: unitLabel(label, item.qty),
       rate: round2(item.rate),
       grossAmount: gross,
@@ -339,9 +356,18 @@ export async function buildInvoiceSnapshot(
   // line totals. A stored total that disagrees would make the invoice internally inconsistent.
   const grossByRate = new Map<number, number>();
   for (const item of items) grossByRate.set(item.gstPercent, (grossByRate.get(item.gstPercent) ?? 0) + item.totalAmount);
+  const productTaxLines = [...grossByRate.entries()].map(([gstPercent, amount]) => ({ amount, gstPercent }));
+  // Shipping is charged GST-inclusive at a flat 18%, independent of product rates.
+  const shippingTaxLines = summary.shippingCharge > 0
+    ? [{ amount: round2(summary.shippingCharge), gstPercent: SHIPPING_GST_RATE }]
+    : [];
+  const shippingGst = shippingTaxLines.reduce(
+    (total, line) => total + lineTax(line.amount, line.gstPercent).gst,
+    0,
+  );
   const groups = taxBreakdown(
-    [...grossByRate.entries()].map(([gstPercent, amount]) => ({ amount, gstPercent })),
-    summary.gstTotal,
+    [...productTaxLines, ...shippingTaxLines],
+    round2(summary.gstTotal + shippingGst),
     intraState,
   );
   const gstTotal = round2(groups.reduce((s, g) => s + g.gst, 0));
@@ -412,6 +438,19 @@ export async function buildShippingInvoice(orderNo: string): Promise<ShippingInv
   const destination = [order.shippingAddress.city, order.shippingAddress.state, order.shippingAddress.pincode]
     .filter(Boolean)
     .join(", ");
+  const declaredProductTotal = round2(Math.max(0, summary.netAmount - summary.shippingCharge));
+  const itemGrossAmounts = order.items.map((item) => round2(Number(item.amount) || Number(item.rate) * Number(item.qty) || 0));
+  const itemGrossTotal = itemGrossAmounts.reduce((total, amount) => total + amount, 0);
+  let declaredAllocated = 0;
+  const itemDeclaredValues = itemGrossAmounts.map((amount, index) => {
+    const value = index === itemGrossAmounts.length - 1
+      ? round2(declaredProductTotal - declaredAllocated)
+      : itemGrossTotal > 0
+        ? round2((declaredProductTotal * amount) / itemGrossTotal)
+        : 0;
+    declaredAllocated = round2(declaredAllocated + value);
+    return value;
+  });
 
   return {
     shippingRef: formatShippingInvoiceNo(order.orderNo),
@@ -426,10 +465,10 @@ export async function buildShippingInvoice(orderNo: string): Promise<ShippingInv
     shipment: {
       salesOrderNo: order.orderNo,
       shipmentNo: ship.shiprocketShipmentId != null ? String(ship.shiprocketShipmentId) : null,
-      courierName: ship.courierName ?? order.courierName ?? null,
+      courierName: "Shiprocket",
       awbNo: ship.awbNo ?? order.awbNo ?? null,
       trackingId: ship.awbNo ?? order.awbNo ?? null,
-      handoverTo: ship.courierName ?? order.courierName ?? null,
+      handoverTo: "Shiprocket",
       origin: origin || null,
       destination: destination || null,
     },
@@ -439,6 +478,7 @@ export async function buildShippingInvoice(orderNo: string): Promise<ShippingInv
       prepaid: summary.amountPaid,
       declaredValue: summary.netAmount,
     },
+    shippingCharge: summary.shippingCharge,
     items: order.items.map((item, index) => {
       const codes = ctx.itemBarcodes[index] ?? [];
       const label = codes.map((c) => ctx.labelFor.get(c.barcode)).find(Boolean) as BarcodeProduct | undefined;
@@ -446,9 +486,9 @@ export async function buildShippingInvoice(orderNo: string): Promise<ShippingInv
         name: item.name || label?.printDescription || label?.name || "Item",
         itemCode: label?.itemCode || item.sku || null,
         barcode: codes[0]?.barcode ?? null,
-        qty: item.qty,
+        qty: Number.isFinite(Number(item.qty)) ? Number(item.qty) : 0,
         unit: unitLabel(label, item.qty),
-        declaredValue: round2(Number(item.amount) || item.rate * item.qty),
+        declaredValue: itemDeclaredValues[index] ?? 0,
       };
     }),
   };
@@ -459,13 +499,24 @@ export async function getInvoice(orderNo: string) {
   const conn = await getWebConnection();
   const doc = await InvoiceModel(conn).findOne({ orderNo }).lean<AnyDoc>();
   if (!doc) return null;
+  const invoiceNo = String(doc.invoiceNo);
+  const status = String(doc.status ?? "Issued");
+  const invoiceDate = new Date(doc.invoiceDate).toISOString();
+  let snapshot = doc.snapshot as InvoiceSnapshot;
+  if (!snapshot || snapshot.version < INVOICE_SNAPSHOT_VERSION) {
+    const refreshed = await buildInvoiceSnapshot(orderNo);
+    if (refreshed) {
+      snapshot = { ...refreshed, invoiceNo, invoiceDate, status };
+      await InvoiceModel(conn).updateOne({ _id: doc._id }, { $set: { snapshot } });
+    }
+  }
   return {
-    invoiceNo: String(doc.invoiceNo),
+    invoiceNo,
     orderNo: String(doc.orderNo),
-    status: String(doc.status ?? "Issued"),
-    invoiceDate: new Date(doc.invoiceDate).toISOString(),
+    status,
+    invoiceDate,
     issuedAt: doc.issuedAt ? new Date(doc.issuedAt).toISOString() : null,
-    snapshot: doc.snapshot as InvoiceSnapshot,
+    snapshot,
   };
 }
 
