@@ -1,4 +1,3 @@
-import { Barcode } from "@/components/ui/barcode";
 import { formatINR } from "@/lib/utils";
 import type { ShippingInvoiceData } from "@/lib/invoice/build";
 
@@ -7,22 +6,24 @@ const INK = "#1f1b24";
 const MUTED = "#6b6672";
 const LINE = "#d9d2d5";
 
-const dash = (v?: string | null) => (v && String(v).trim() ? String(v) : "Not available");
+const dash = (v?: string | null) => (v && String(v).trim() ? String(v) : "—");
 const money = (n: number) =>
   Math.round((Number.isFinite(n) ? n : 0) * 100) % 100 === 0 ? formatINR(n) : formatINR(n, { decimals: 2 });
 
-const cell: React.CSSProperties = { border: `1px solid ${LINE}`, padding: "5px 6px", verticalAlign: "top" };
+const cell: React.CSSProperties = { border: `1px solid ${LINE}`, padding: "3px 5px", verticalAlign: "top" };
 const th: React.CSSProperties = {
   ...cell,
   background: "#f7f2f3",
-  fontSize: "8px",
-  letterSpacing: "0.05em",
+  fontSize: "6.5px",
+  letterSpacing: "0.06em",
   textTransform: "uppercase",
   color: MAROON,
   fontWeight: 700,
+  textAlign: "left",
+  whiteSpace: "nowrap",
 };
 const label: React.CSSProperties = {
-  fontSize: "7.5px",
+  fontSize: "6.5px",
   letterSpacing: "0.08em",
   textTransform: "uppercase",
   color: MUTED,
@@ -30,9 +31,9 @@ const label: React.CSSProperties = {
   fontWeight: 600,
 };
 
-function Field({ name, value }: { name: string; value: React.ReactNode }) {
+function InfoField({ name, value }: { name: string; value: React.ReactNode }) {
   return (
-    <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", lineHeight: 1.6 }}>
+    <div style={{ display: "flex", justifyContent: "space-between", gap: "6px", lineHeight: 1.55 }}>
       <span style={{ color: MUTED }}>{name}</span>
       <span style={{ textAlign: "right", fontWeight: 600 }}>{value}</span>
     </div>
@@ -41,104 +42,102 @@ function Field({ name, value }: { name: string; value: React.ReactNode }) {
 
 export function ShippingInvoiceDocument({ data }: { data: ShippingInvoiceData }) {
   const { business, deliveryAddress, shipment, payment, items } = data;
-  const dateOnly = new Date(data.generatedAt).toLocaleString("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const orderDate = data.orderDate
+    ? new Date(data.orderDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
+    : "—";
+  const customerName = deliveryAddress?.name || data.customer.name;
+  const customerMobile = deliveryAddress?.phone || data.customer.mobile;
+  const addressLines = [deliveryAddress?.line1, deliveryAddress?.line2].filter(Boolean).join(", ");
+  const cityLine = [deliveryAddress?.city, deliveryAddress?.state].filter(Boolean).join(", ");
 
   return (
     <article
-      className="invoice-sheet"
+      className="shipping-invoice-sheet"
       style={{
         background: "#ffffff",
         color: INK,
-        width: "210mm",
-        minHeight: "297mm",
+        width: "200mm",
+        minHeight: "112mm",
         margin: "0 auto",
-        padding: "10mm 10mm 12mm",
+        padding: "4mm",
         fontFamily: "var(--font-body, system-ui, sans-serif)",
-        fontSize: "10px",
+        fontSize: "8px",
         boxSizing: "border-box",
       }}
     >
-      <div style={{ display: "flex", justifyContent: "space-between", gap: "10mm", alignItems: "flex-start" }}>
-        <img
-          src={business.logo}
-          alt={`${business.name} and ${business.legalName}`}
-          style={{ display: "block", width: "78mm", height: "auto" }}
-        />
-        <div style={{ textAlign: "right" }}>
-          <p style={{ margin: 0, fontSize: "17px", fontWeight: 800, letterSpacing: "0.2em", color: MAROON }}>SHIPPING INVOICE</p>
-          <p style={{ margin: "4px 0 0", fontSize: "9px", lineHeight: 1.6 }}>
-            Order No: <b>{data.orderNo}</b>
-            <br />
-            Shipping Ref: <b>{data.shippingRef}</b>
-            <br />
-            Generated: {dateOnly}
+      {/* Header */}
+      <div style={{ display: "flex", justifyContent: "space-between", gap: "6mm", alignItems: "flex-start" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "3mm", minWidth: 0 }}>
+          <img
+            src={business.logo}
+            alt={business.name}
+            style={{ display: "block", width: "20mm", height: "auto", flexShrink: 0 }}
+          />
+          <div style={{ lineHeight: 1.3 }}>
+            <p style={{ margin: 0, fontSize: "9px", fontWeight: 800, color: MAROON }}>{business.name}</p>
+            <p style={{ margin: 0, fontSize: "6.5px", color: MUTED }}>
+              {business.name} by {business.legalName}
+            </p>
+          </div>
+        </div>
+        <div style={{ textAlign: "right", flexShrink: 0 }}>
+          <p style={{ margin: 0, fontSize: "13px", fontWeight: 800, letterSpacing: "0.18em", color: MAROON }}>
+            SHIPPING INVOICE
+          </p>
+          <p style={{ margin: "1.5px 0 0", fontSize: "6.5px", color: MUTED }}>
+            Ref: <b style={{ color: INK }}>{data.shippingRef}</b>
           </p>
         </div>
       </div>
 
-      <div style={{ borderTop: `2px solid ${MAROON}`, margin: "8px 0" }} />
+      <div style={{ borderTop: `1.5px solid ${MAROON}`, margin: "2.5mm 0" }} />
 
-      {/* Delivery address — the part the courier reads */}
-      <div style={{ ...cell, padding: "8px 10px" }}>
-        <p style={{ ...label, color: MAROON, fontSize: "8.5px" }}>Deliver to</p>
-        <p style={{ margin: "3px 0 0", fontSize: "14px", fontWeight: 800, lineHeight: 1.35 }}>{dash(deliveryAddress?.name || data.customer.name)}</p>
-        <p style={{ margin: "3px 0 0", fontSize: "11px", lineHeight: 1.6 }}>
-          {[deliveryAddress?.line1, deliveryAddress?.line2].filter(Boolean).join(", ")}
-          <br />
-          {[deliveryAddress?.city, deliveryAddress?.state].filter(Boolean).join(", ")}
-          <br />
-          PIN Code: <b>{dash(deliveryAddress?.pincode)}</b>
-        </p>
-        <p style={{ margin: "4px 0 0", fontSize: "11px" }}>
-          Mobile: <b>{dash(deliveryAddress?.phone || data.customer.mobile)}</b>
-        </p>
-      </div>
-
-      <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
-        <div style={{ ...cell, flex: 1 }}>
-          <p style={label}>Shipment information</p>
-          <div style={{ marginTop: "2px", fontSize: "9.5px" }}>
-            <Field name="Sales order no" value={shipment.salesOrderNo} />
-            <Field name="Shipment no" value={dash(shipment.shipmentNo)} />
-            <Field name="Courier" value={dash(shipment.courierName)} />
-            <Field name="AWB no" value={dash(shipment.awbNo)} />
-            <Field name="Tracking ID" value={dash(shipment.trackingId)} />
-            <Field name="Handover to" value={dash(shipment.handoverTo)} />
-            <Field name="Origin" value={dash(shipment.origin)} />
-            <Field name="Destination" value={dash(shipment.destination)} />
-          </div>
-        </div>
-        <div style={{ ...cell, flex: 1 }}>
-          <p style={label}>Payment information</p>
-          <div style={{ marginTop: "2px", fontSize: "9.5px" }}>
-            <Field name="Payment type" value={payment.type} />
-            <Field name="COD collect amount" value={money(payment.codCollect)} />
-            <Field name="Prepaid amount" value={money(payment.prepaid)} />
-            <Field name="Total declared value" value={money(payment.declaredValue)} />
-          </div>
-          <p style={{ margin: "6px 0 0", fontSize: "7.5px", color: MUTED, lineHeight: 1.5 }}>
-            No payment QR code is printed because no verified payment QR exists for this shipment.
+      {/* Deliver-to + invoice details */}
+      <div style={{ display: "flex", gap: "3mm" }}>
+        <div
+          style={{
+            ...cell,
+            flex: "1.15 1 0",
+            padding: "4px 6px",
+            borderColor: MAROON,
+          }}
+        >
+          <p style={{ ...label, color: MAROON, fontSize: "7px" }}>Deliver to</p>
+          <p style={{ margin: "2px 0 0", fontSize: "9.5px", fontWeight: 800, lineHeight: 1.3 }}>{dash(customerName)}</p>
+          <p style={{ margin: "1.5px 0 0", fontSize: "7.5px", lineHeight: 1.5 }}>
+            {addressLines && <>{addressLines}<br /></>}
+            {cityLine && <>{cityLine}<br /></>}
+            PIN Code: <b>{dash(deliveryAddress?.pincode)}</b>
           </p>
+          <p style={{ margin: "1.5px 0 0", fontSize: "7.5px" }}>
+            Mobile: <b>{dash(customerMobile)}</b>
+          </p>
+        </div>
+
+        <div style={{ ...cell, flex: "1 1 0", padding: "4px 6px" }}>
+          <p style={label}>Invoice details</p>
+          <div style={{ marginTop: "2px", fontSize: "7.5px" }}>
+            <InfoField name="Order No" value={data.orderNo} />
+            <InfoField name="Order Date" value={orderDate} />
+            <InfoField name="Payment Type" value={payment.type} />
+            <InfoField name="Payment Status" value={data.paymentStatus} />
+            <InfoField name="Declared Value" value={money(payment.declaredValue)} />
+            <InfoField name="AWB No" value={dash(shipment.awbNo)} />
+          </div>
         </div>
       </div>
 
       {/* Products */}
-      <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "8px", fontSize: "9px" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "2.5mm", fontSize: "7.5px" }}>
         <thead>
           <tr>
-            <th style={{ ...th, width: "5%" }}>#</th>
+            <th style={{ ...th, width: "4%" }}>#</th>
             <th style={th}>Product name</th>
-            <th style={{ ...th, width: "15%" }}>Item code</th>
-            <th style={{ ...th, width: "15%" }}>Barcode</th>
-            <th style={{ ...th, width: "7%" }}>Qty</th>
+            <th style={{ ...th, width: "13%" }}>Item code</th>
+            <th style={{ ...th, width: "14%" }}>Barcode</th>
+            <th style={{ ...th, width: "6%" }}>Qty</th>
             <th style={{ ...th, width: "7%" }}>Unit</th>
-            <th style={{ ...th, width: "12%" }}>Declared value</th>
+            <th style={{ ...th, width: "11%" }}>Value</th>
           </tr>
         </thead>
         <tbody>
@@ -146,8 +145,8 @@ export function ShippingInvoiceDocument({ data }: { data: ShippingInvoiceData })
             <tr key={`${item.barcode ?? item.name}-${index}`}>
               <td style={{ ...cell, textAlign: "center" }}>{index + 1}</td>
               <td style={cell}>{item.name}</td>
-              <td style={{ ...cell, fontFamily: "ui-monospace, monospace" }}>{dash(item.itemCode)}</td>
-              <td style={{ ...cell, fontFamily: "ui-monospace, monospace" }}>{dash(item.barcode)}</td>
+              <td style={{ ...cell, fontFamily: "ui-monospace, monospace", fontSize: "6.5px" }}>{dash(item.itemCode)}</td>
+              <td style={{ ...cell, fontFamily: "ui-monospace, monospace", fontSize: "6.5px" }}>{dash(item.barcode)}</td>
               <td style={{ ...cell, textAlign: "right" }}>{item.qty}</td>
               <td style={{ ...cell, textAlign: "center" }}>{dash(item.unit)}</td>
               <td style={{ ...cell, textAlign: "right" }}>{money(item.declaredValue)}</td>
@@ -162,34 +161,20 @@ export function ShippingInvoiceDocument({ data }: { data: ShippingInvoiceData })
         </tbody>
       </table>
 
-      {/* AWB barcode */}
-      <div style={{ marginTop: "12px", display: "flex", gap: "10px", alignItems: "flex-end", justifyContent: "space-between" }}>
-        <div>
-          <p style={{ ...label, marginBottom: "4px" }}>AWB barcode</p>
-          {shipment.awbNo ? (
-            <Barcode value={shipment.awbNo} height={56} moduleWidth={1.4} />
-          ) : (
-            <p style={{ margin: 0, fontSize: "9px", color: "#a33" }}>AWB not assigned yet. Print this after the courier assigns an AWB.</p>
-          )}
-        </div>
-        <div style={{ textAlign: "right", fontSize: "9px", lineHeight: 1.6 }}>
-          <p style={{ ...label }}>Courier</p>
-          <p style={{ margin: 0, fontWeight: 700, fontSize: "11px" }}>{dash(shipment.courierName)}</p>
-        </div>
-      </div>
-
+      {/* Footer */}
       <div
         style={{
-          marginTop: "12px",
+          marginTop: "2.5mm",
           borderTop: `1px solid ${LINE}`,
-          paddingTop: "6px",
-          fontSize: "8px",
+          paddingTop: "2mm",
+          fontSize: "7px",
           color: "#3d3842",
-          lineHeight: 1.6,
+          lineHeight: 1.5,
         }}
       >
         <p style={{ margin: 0 }}>
-          <b style={{ color: MAROON }}>{business.name}</b> · {business.website} · Phone: {dash(business.phone)} · {business.email}
+          <b style={{ color: MAROON }}>{business.name} by {business.legalName}</b> · {business.website} ·{" "}
+          {business.phone || "9945158629"} · {business.email || "hello@wovenessence.in"}
         </p>
         <p style={{ margin: 0 }}>{business.address}</p>
       </div>

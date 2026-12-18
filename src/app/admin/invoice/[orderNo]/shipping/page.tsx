@@ -4,7 +4,7 @@ import { getAdminSession, hasPermission } from "@/lib/auth";
 import { buildShippingInvoice } from "@/lib/invoice/build";
 import { ShippingInvoiceDocument } from "@/components/admin/invoice/shipping-invoice-document";
 import { InvoiceActions } from "@/components/admin/invoice/invoice-actions";
-import { A4_PRINT_CSS } from "@/components/admin/invoice/print-styles";
+import { SHIPPING_PRINT_CSS } from "@/components/admin/invoice/print-styles";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Shipping Invoice", robots: { index: false, follow: false } };
@@ -20,7 +20,7 @@ export default async function ShippingInvoicePage({ params }: { params: Promise<
   if (!data) {
     return (
       <main className="mx-auto max-w-md px-6 py-16 text-center">
-        <style>{A4_PRINT_CSS}</style>
+        <style>{SHIPPING_PRINT_CSS}</style>
         <h1 className="text-lg font-semibold text-ink">Order not found</h1>
         <p className="mt-2 text-sm text-muted">The shipping invoice needs an existing order.</p>
       </main>
@@ -29,7 +29,7 @@ export default async function ShippingInvoicePage({ params }: { params: Promise<
 
   return (
     <div className="invoice-print-root min-h-screen bg-[#ececec]">
-      <style>{A4_PRINT_CSS}</style>
+      <style>{SHIPPING_PRINT_CSS}</style>
       <InvoiceActions orderNo={decoded} invoiceNo={data.shippingRef} kind="shipping" />
       <main className="overflow-x-auto px-3 py-6 print:p-0">
         <ShippingInvoiceDocument data={data} />

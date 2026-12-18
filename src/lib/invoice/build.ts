@@ -118,6 +118,8 @@ export interface ShippingInvoiceData {
   shippingRef: string;
   generatedAt: string;
   orderNo: string;
+  orderDate: string | null;
+  paymentStatus: string;
   business: InvoiceSnapshot["business"];
   customer: { name: string; mobile: string };
   deliveryAddress: Address | null;
@@ -457,6 +459,8 @@ export async function buildShippingInvoice(orderNo: string): Promise<ShippingInv
     shippingRef: formatShippingInvoiceNo(order.orderNo),
     generatedAt: new Date().toISOString(),
     orderNo: order.orderNo,
+    orderDate: order.createdAt ?? null,
+    paymentStatus: order.paymentStatus || "Pending",
     business,
     customer: {
       name: order.shippingAddress.name || ctx.customerDoc?.customerName || "",
