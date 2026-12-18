@@ -105,6 +105,7 @@ export const GET = handler(async () => {
     wishlist,
     orders: (orders?.items ?? []).map((o) => ({
       orderNo: o.orderNo,
+      erpInvoiceNo: o.erpInvoiceNo ?? null,
       createdAt: o.createdAt ?? null,
       itemCount: o.items.length,
       total: o.netAmount,

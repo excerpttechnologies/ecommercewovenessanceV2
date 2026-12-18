@@ -8,7 +8,7 @@ export interface AccountSummary {
   loggedIn: boolean;
   customer: { name: string; email: string | null; mobile: string | null; loyaltyPoints: number } | null;
   wishlist: { sku: string; name: string; price: number; mrp: number; image?: string; href: string }[];
-  orders: { orderNo: string; createdAt: string | null; itemCount: number; total: number; status: string; name: string; image: string | null }[];
+  orders: { orderNo: string; erpInvoiceNo?: string | null; createdAt: string | null; itemCount: number; total: number; status: string; name: string; image: string | null }[];
   orderTotal: number;
 }
 

@@ -101,7 +101,7 @@ export default async function AccountHome() {
                   <Link href={`/account/orders/${o.orderNo}`} className="group flex items-center gap-3 rounded-xl border border-line/70 px-3.5 py-3 transition-colors hover:border-maroon/30 hover:bg-maroon/[0.03]">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-maroon/[0.07] text-maroon"><Package className="h-[18px] w-[18px]" /></span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold text-ink">{o.orderNo}</span>
+                      <span className="block truncate text-sm font-semibold text-ink">{o.erpInvoiceNo || o.orderNo}</span>
                       <span className="block text-xs text-muted">{o.createdAt ? new Date(o.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : ""} · {o.items.length} item{o.items.length === 1 ? "" : "s"}</span>
                     </span>
                     <span className="flex shrink-0 flex-col items-end gap-1">

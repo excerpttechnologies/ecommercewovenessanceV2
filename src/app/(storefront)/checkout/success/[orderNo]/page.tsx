@@ -575,7 +575,7 @@ export default async function Success({ params }: { params: Promise<{ orderNo: s
 
         {/* Order summary card */}
         <section className="mt-5 rounded-xl border border-[#e3e6e6] bg-white p-4 shadow-[0_1px_3px_rgba(15,17,17,0.06)]">
-          <p className="text-[15px] font-bold text-[#111827]">Order # {order.orderNo}</p>
+          <p className="text-[15px] font-bold text-[#111827]">Order # {order.erpInvoiceNo || order.orderNo}</p>
           <p className="text-sm text-[#6b7280]">Placed on {fmtDate(placed)}</p>
 
           <ul className="mt-4 divide-y divide-[#eef0f1]">

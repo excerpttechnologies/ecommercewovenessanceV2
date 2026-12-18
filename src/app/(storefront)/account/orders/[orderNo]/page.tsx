@@ -244,7 +244,7 @@ export default async function OrderPage({ params }: { params: Promise<{ orderNo:
             ))}
           </div>
           <div className="sm:text-right">
-            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Order # {order.orderNo}</p>
+            <p className="text-xs font-semibold uppercase tracking-wide text-muted">Order # {order.erpInvoiceNo || order.orderNo}</p>
             <div className="mt-1.5 flex items-center gap-4 sm:justify-end">
               <a href="#order-details" className="text-sm font-semibold text-maroon hover:underline">View order details</a>
               <span className="h-4 w-px bg-line" />

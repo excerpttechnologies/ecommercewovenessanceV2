@@ -34,7 +34,7 @@ export function TrackOrderForm({ initialOrderNo, initialPhone }: { initialOrderN
   return (
     <div>
       <form onSubmit={submit} className="grid gap-4 rounded-lg border border-line bg-white/60 p-5 sm:grid-cols-2">
-        <Field label="Order number"><Input required value={orderNo} onChange={(event) => setOrderNo(event.target.value)} placeholder="e.g. WE-2026-0001" /></Field>
+        <Field label="Order number"><Input required value={orderNo} onChange={(event) => setOrderNo(event.target.value)} placeholder="e.g. WE/26/01019" /></Field>
         <Field label="Checkout phone number"><Input required type="tel" inputMode="tel" value={phone} onChange={(event) => setPhone(event.target.value)} placeholder="Phone number used at checkout" /></Field>
         <div className="sm:col-span-2">
           <Button type="submit" loading={lookup.isPending}>Track order</Button>
@@ -44,7 +44,7 @@ export function TrackOrderForm({ initialOrderNo, initialPhone }: { initialOrderN
 
       {order && <section aria-live="polite" className="mt-6 border-t border-line pt-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><p className="text-xs text-muted">Order</p><h2 className="text-2xl">{order.orderNo}</h2></div>
+          <div><p className="text-xs text-muted">Order</p><h2 className="text-2xl">{order.erpInvoiceNo || order.orderNo}</h2></div>
           <Badge tone={orderTone(order.orderStatus)}>{order.orderStatus}</Badge>
         </div>
         <div className="mt-5 overflow-x-auto pb-2"><OrderTimeline status={order.orderStatus} /></div>

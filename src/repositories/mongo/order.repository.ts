@@ -74,7 +74,7 @@ export class MongoOrderRepository implements OrderRepository {
   }
 
   async getByOrderNo(orderNo: string): Promise<Order | null> {
-    const doc = await (await this.M()).findOne({ [O.orderNo]: orderNo }).lean<AnyDoc>();
+    const doc = await (await this.M()).findOne({ $or: [{ [O.orderNo]: orderNo }, { erpInvoiceNo: orderNo }] }).lean<AnyDoc>();
     return doc ? mapOrder(doc) : null;
   }
 

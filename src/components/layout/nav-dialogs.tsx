@@ -260,7 +260,7 @@ export function OrdersMenu() {
           <p className="border-b border-line px-4 py-3 text-xs uppercase tracking-widest text-muted">Recent orders ({data.orderTotal})</p>
           <ul className="max-h-80 divide-y divide-line overflow-y-auto">
             {orders.map((o) => (
-              <li key={o.orderNo}><Link href={`/account/orders/${o.orderNo}`} className="flex gap-3 px-4 py-3 hover:bg-olive/5"><Thumb src={o.image} alt={o.name} /><span className="min-w-0 flex-1 text-sm"><span className="block truncate font-medium">{o.orderNo}</span><span className="block text-xs text-muted">{fmtDate(o.createdAt)} · {o.itemCount} item(s)</span><span className="mt-1 flex justify-between text-xs"><span className="text-olive">{o.status}</span><span>{formatINR(o.total)}</span></span></span></Link></li>
+              <li key={o.orderNo}><Link href={`/account/orders/${o.orderNo}`} className="flex gap-3 px-4 py-3 hover:bg-olive/5"><Thumb src={o.image} alt={o.name} /><span className="min-w-0 flex-1 text-sm"><span className="block truncate font-medium">{o.erpInvoiceNo || o.orderNo}</span><span className="block text-xs text-muted">{fmtDate(o.createdAt)} · {o.itemCount} item(s)</span><span className="mt-1 flex justify-between text-xs"><span className="text-olive">{o.status}</span><span>{formatINR(o.total)}</span></span></span></Link></li>
             ))}
           </ul>
           <Link href="/account/orders" className="block border-t border-line px-4 py-3 text-center text-xs uppercase tracking-widest text-maroon hover:bg-olive/5">All orders</Link>

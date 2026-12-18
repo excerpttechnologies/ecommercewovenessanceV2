@@ -68,7 +68,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             <Link href={`/account/orders/${o.orderNo}`} className="group flex flex-wrap items-center gap-3 rounded-xl border border-line/70 px-3.5 py-3.5 transition-colors hover:border-maroon/30 hover:bg-maroon/[0.03] sm:flex-nowrap sm:px-4">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-maroon/[0.07] text-maroon"><Package className="h-5 w-5" /></span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold text-ink">{o.orderNo}</span>
+                <span className="block truncate text-sm font-semibold text-ink">{o.erpInvoiceNo || o.orderNo}</span>
                 <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-muted">
                   <span>{o.createdAt ? new Date(o.createdAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : ""}</span>
                   <span aria-hidden>·</span>

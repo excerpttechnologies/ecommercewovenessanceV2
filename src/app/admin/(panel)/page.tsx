@@ -506,7 +506,7 @@ function OrderList({
                   href={`/admin/orders/${encodeURIComponent(order.orderNo)}`}
                   className="font-medium hover:text-maroon"
                 >
-                  {order.orderNo}
+                  {order.erpInvoiceNo || "Not billed"}
                 </Link>
 
                 <Badge tone={orderTone(order.orderStatus)}>
