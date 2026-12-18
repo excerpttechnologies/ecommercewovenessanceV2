@@ -6,7 +6,7 @@ import { Suspense, useState } from "react";
 import type { Customer, Order } from "@/domain/types";
 import { api } from "@/hooks/api";
 import { formatINR } from "@/lib/utils";
-import { PageHeader, Pager, Table, type SortDir } from "@/components/admin/table";
+import { Pager, Table, type SortDir } from "@/components/admin/table";
 import { orderTone } from "@/components/account/order-status";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Input, Select } from "@/components/ui/input";
@@ -106,7 +106,7 @@ function OrdersInner() {
 
   return (
     <div>
-      <PageHeader title="Orders" subtitle={meta ? `${meta.total} orders` : undefined} />
+      {meta && <p className="mb-4 text-sm text-muted">{meta.total} orders</p>}
       <nav aria-label="Filter orders by status" className="mb-4 overflow-x-auto rounded-lg border border-[#e8ddc9] bg-[#f4eee2] p-1">
         <div className="flex min-w-max items-center gap-1" role="tablist">
           {ORDER_FILTERS.map((filter) => {
@@ -174,11 +174,16 @@ function OrdersInner() {
             key: "createdAt",
             label: "Date",
             sortable: true,
-            render: (o) => (
-              <span className="whitespace-nowrap text-xs text-muted">
-                {o.createdAt ? new Date(o.createdAt).toLocaleString("en-IN") : "—"}
-              </span>
-            ),
+            render: (o) => {
+              if (!o.createdAt) return <span className="text-xs text-muted">—</span>;
+              const dt = new Date(o.createdAt);
+              return (
+                <>
+                  <span className="block whitespace-nowrap">{dt.toLocaleDateString("en-IN")}</span>
+                  <span className="block whitespace-nowrap text-xs text-muted">{dt.toLocaleTimeString("en-IN")}</span>
+                </>
+              );
+            },
           },
           {
             key: "customer",
@@ -201,13 +206,13 @@ function OrdersInner() {
           },
           {
             key: "subTotal",
-            label: "Retail Selling Price",
+            label: "RSP",
             sortable: true,
             render: (o) => <span className="whitespace-nowrap">{formatINR(o.summary?.subTotal ?? o.subTotal)}</span>,
           },
           {
             key: "shippingCharge",
-            label: "Shipping Amount",
+            label: "Shipping Amt",
             sortable: true,
             render: (o) => <span className="whitespace-nowrap">{formatINR(o.summary?.shippingCharge ?? o.shippingCharge ?? 0)}</span>,
           },
