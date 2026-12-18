@@ -1,5 +1,6 @@
 import type { Connection } from "mongoose";
 import { ORDER_FIELDS as O, addressToDoc, buildOrderDoc, buildOrderItemDoc, mapOrder } from "@/lib/erp-mapping";
+import { orderLookupFilter } from "@/lib/order-ref";
 import { toObjectIdOrString } from "@/lib/db";
 import { escapeRegex } from "@/lib/utils";
 import { OrderModel } from "@/models/erp/order.model";
@@ -74,7 +75,7 @@ export class MongoOrderRepository implements OrderRepository {
   }
 
   async getByOrderNo(orderNo: string): Promise<Order | null> {
-    const doc = await (await this.M()).findOne({ $or: [{ [O.orderNo]: orderNo }, { erpInvoiceNo: orderNo }] }).lean<AnyDoc>();
+    const doc = await (await this.M()).findOne(orderLookupFilter(orderNo)).lean<AnyDoc>();
     return doc ? mapOrder(doc) : null;
   }
 

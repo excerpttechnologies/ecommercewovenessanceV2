@@ -43,6 +43,7 @@ import { ProfileForm } from "@/components/account/profile-form";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { orderTone } from "@/components/account/order-status";
+import { orderUrlSlug } from "@/lib/order-ref";
 import { AccountCard, AccountCardTitle, accountCard } from "@/components/account/account-card";
 
 export const metadata = { title: "My account", robots: { index: false } };
@@ -98,7 +99,7 @@ export default async function AccountHome() {
             <ul className="space-y-2.5">
               {orders.items.map((o) => (
                 <li key={o.id}>
-                  <Link href={`/account/orders/${o.orderNo}`} className="group flex items-center gap-3 rounded-xl border border-line/70 px-3.5 py-3 transition-colors hover:border-maroon/30 hover:bg-maroon/[0.03]">
+                  <Link href={`/account/orders/${orderUrlSlug(o)}`} className="group flex items-center gap-3 rounded-xl border border-line/70 px-3.5 py-3 transition-colors hover:border-maroon/30 hover:bg-maroon/[0.03]">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-maroon/[0.07] text-maroon"><Package className="h-[18px] w-[18px]" /></span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold text-ink">{o.erpInvoiceNo || o.orderNo}</span>

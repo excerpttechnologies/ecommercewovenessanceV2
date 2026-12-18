@@ -151,6 +151,7 @@ import { formatINR } from "@/lib/utils";
 import { Table } from "@/components/admin/table";
 import { Badge } from "@/components/ui/badge";
 import { orderTone } from "@/components/account/order-status";
+import { orderUrlSlug } from "@/lib/order-ref";
 import type { Order } from "@/domain/types";
 
 interface Stats {
@@ -503,7 +504,7 @@ function OrderList({
               <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
 
                 <Link
-                  href={`/admin/orders/${encodeURIComponent(order.orderNo)}`}
+                  href={`/admin/orders/${encodeURIComponent(orderUrlSlug(order))}`}
                   className="font-medium hover:text-maroon"
                 >
                   {order.erpInvoiceNo || "Not billed"}

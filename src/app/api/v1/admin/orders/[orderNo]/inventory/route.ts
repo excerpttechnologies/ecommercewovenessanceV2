@@ -3,6 +3,7 @@ import { fail, handler, ok } from "@/lib/api/response";
 import { requireAdmin } from "@/lib/auth";
 import { getWebConnection } from "@/lib/db";
 import { OrderModel } from "@/models/erp/order.model";
+import { orderLookupFilter } from "@/lib/order-ref";
 import { processOrderInventory, releaseOrderInventory } from "@/lib/inventory/order-inventory";
 
 export const dynamic = "force-dynamic";
@@ -19,14 +20,16 @@ type Ctx = { params: Promise<{ orderNo: string }> };
  */
 export const POST = handler(async (req: NextRequest, ctx: Ctx) => {
   const session = await requireAdmin("inventory:sync");
-  const { orderNo } = await ctx.params;
+  const { orderNo: rawOrderNo } = await ctx.params;
   const body = (await req.json().catch(() => ({}))) as { action?: string; force?: boolean };
   const action = String(body.action ?? "process");
 
   const Orders = OrderModel(await getWebConnection());
-  if (!(await Orders.countDocuments({ orderNo }))) {
+  const doc = await Orders.findOne(orderLookupFilter(rawOrderNo)).select("orderNo").lean<{ orderNo: string }>();
+  if (!doc) {
     return fail("NOT_FOUND", "Only website orders use website inventory; RetailERP orders are read-only.", 404);
   }
+  const orderNo = String(doc.orderNo);
 
   const by = session.email ?? "admin";
 

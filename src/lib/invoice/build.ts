@@ -6,6 +6,7 @@ import {
   DEFAULT_BUSINESS_PHONE,
 } from "@/lib/business";
 import { mapOrder } from "@/lib/erp-mapping";
+import { orderLookupFilter } from "@/lib/order-ref";
 import { summariseOrder } from "@/lib/order-summary";
 import { InvoiceModel, InvoiceSequenceModel } from "@/models/web/invoice.model";
 import { OrderModel } from "@/models/erp/order.model";
@@ -207,7 +208,7 @@ interface OrderContext {
 /** Load one order with the website record, settings and ERP barcode labels it needs. */
 async function loadOrderContext(orderNo: string): Promise<OrderContext | null> {
   const conn = await getWebConnection();
-  const doc = await OrderModel(conn).findOne({ orderNo }).lean<AnyDoc>();
+  const doc = await OrderModel(conn).findOne(orderLookupFilter(orderNo)).lean<AnyDoc>();
   const order = doc ? mapOrder(doc) : await getErpOrders().getByOrderNo(orderNo).catch(() => null);
   if (!order) return null;
 
@@ -494,17 +495,32 @@ export async function buildShippingInvoice(orderNo: string): Promise<ShippingInv
   };
 }
 
-/** Read the persisted tax invoice for an order, if one was already issued. */
-export async function getInvoice(orderNo: string) {
+/** Resolve canonical orderNo from an incoming URL/bill param (`WE-26-01019` or `WE-2026...`). */
+async function resolveCanonicalOrder(orderRef: string): Promise<{ orderNo: string; erpInvoiceNo: string } | null> {
   const conn = await getWebConnection();
-  const doc = await InvoiceModel(conn).findOne({ orderNo }).lean<AnyDoc>();
+  const row = await OrderModel(conn).findOne(orderLookupFilter(orderRef)).select("orderNo erpInvoiceNo").lean<AnyDoc>();
+  if (!row) return null;
+  return {
+    orderNo: String(row.orderNo),
+    erpInvoiceNo: typeof row.erpInvoiceNo === "string" ? row.erpInvoiceNo.trim() : "",
+  };
+}
+
+/** Read the persisted tax invoice for an order, if one was already issued. */
+export async function getInvoice(orderRef: string) {
+  const conn = await getWebConnection();
+  const resolved = await resolveCanonicalOrder(orderRef);
+  const canonicalOrderNo = resolved?.orderNo ?? orderRef;
+  const doc = await InvoiceModel(conn)
+    .findOne(resolved ? { orderNo: canonicalOrderNo } : { $or: [{ orderNo: orderRef }, { invoiceNo: orderRef }] })
+    .lean<AnyDoc>();
   if (!doc) return null;
   const invoiceNo = String(doc.invoiceNo);
   const status = String(doc.status ?? "Issued");
   const invoiceDate = new Date(doc.invoiceDate).toISOString();
   let snapshot = doc.snapshot as InvoiceSnapshot;
   if (!snapshot || snapshot.version < INVOICE_SNAPSHOT_VERSION) {
-    const refreshed = await buildInvoiceSnapshot(orderNo);
+    const refreshed = await buildInvoiceSnapshot(String(doc.orderNo));
     if (refreshed) {
       snapshot = { ...refreshed, invoiceNo, invoiceDate, status };
       await InvoiceModel(conn).updateOne({ _id: doc._id }, { $set: { snapshot } });
@@ -557,7 +573,9 @@ async function nextSequence(series: string, yearCode: string): Promise<number> {
  * repeated clicks, reopening or printing never consume a number. The unique indexes settle
  * concurrent requests.
  */
-export async function issueInvoice(orderNo: string, issuedBy?: string): Promise<{ invoice: InvoiceRecord; created: boolean }> {
+export async function issueInvoice(orderRef: string, issuedBy?: string): Promise<{ invoice: InvoiceRecord; created: boolean }> {
+  const resolved = await resolveCanonicalOrder(orderRef);
+  const orderNo = resolved?.orderNo ?? orderRef;
   const existing = await getInvoice(orderNo);
   if (existing) return { invoice: existing, created: false };
 
@@ -566,8 +584,7 @@ export async function issueInvoice(orderNo: string, issuedBy?: string): Promise<
 
   const conn = await getWebConnection();
   const Invoice = InvoiceModel(conn);
-  const orderRow = await OrderModel(conn).findOne({ orderNo }).select("erpInvoiceNo").lean<AnyDoc>();
-  const syncedBillNo = typeof orderRow?.erpInvoiceNo === "string" ? orderRow.erpInvoiceNo.trim() : "";
+  const syncedBillNo = resolved?.erpInvoiceNo ?? "";
 
   for (let attempt = 0; attempt < 5; attempt++) {
     const now = new Date();

@@ -19,6 +19,7 @@ import {
   type ShipmentResult,
 } from "@/lib/shiprocket";
 import { OrderModel } from "@/models/erp/order.model";
+import { orderLookupFilter } from "@/lib/order-ref";
 import type { AnyDoc } from "@/models/_util";
 
 export const dynamic = "force-dynamic";
@@ -39,7 +40,7 @@ type Action = (typeof ACTIONS)[number];
  */
 export const POST = handler(async (req: NextRequest, ctx: Ctx) => {
   const session = await requireAdmin("orders:write");
-  const { orderNo } = await ctx.params;
+  const { orderNo: rawOrderNo } = await ctx.params;
   const body = (await req.json().catch(() => ({}))) as {
     action?: string;
     courierId?: number | string;
@@ -48,8 +49,9 @@ export const POST = handler(async (req: NextRequest, ctx: Ctx) => {
   const action = (ACTIONS as readonly string[]).includes(String(body.action)) ? (body.action as Action) : "create";
 
   const M = OrderModel(await getWebConnection());
-  const doc = await M.findOne({ orderNo }).lean<AnyDoc>();
+  const doc = await M.findOne(orderLookupFilter(rawOrderNo)).lean<AnyDoc>();
   if (!doc) return fail("NOT_FOUND", "Website order not found", 404);
+  const orderNo = String(doc.orderNo);
 
   const order = mapOrder(doc);
   if (order.orderStatus === "Cancelled" && !["tracking", "return"].includes(action)) {

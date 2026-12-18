@@ -41,6 +41,7 @@ import { getOrders } from "@/repositories";
 import { Badge } from "@/components/ui/badge";
 import { buttonClass } from "@/components/ui/button";
 import { orderTone } from "@/components/account/order-status";
+import { orderUrlSlug } from "@/lib/order-ref";
 import { AccountCard, AccountCardTitle } from "@/components/account/account-card";
 
 export const metadata = { title: "My orders", robots: { index: false } };
@@ -65,7 +66,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       <ul className="space-y-2.5">
         {r.items.map((o) => (
           <li key={o.id}>
-            <Link href={`/account/orders/${o.orderNo}`} className="group flex flex-wrap items-center gap-3 rounded-xl border border-line/70 px-3.5 py-3.5 transition-colors hover:border-maroon/30 hover:bg-maroon/[0.03] sm:flex-nowrap sm:px-4">
+            <Link href={`/account/orders/${orderUrlSlug(o)}`} className="group flex flex-wrap items-center gap-3 rounded-xl border border-line/70 px-3.5 py-3.5 transition-colors hover:border-maroon/30 hover:bg-maroon/[0.03] sm:flex-nowrap sm:px-4">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-maroon/[0.07] text-maroon"><Package className="h-5 w-5" /></span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold text-ink">{o.erpInvoiceNo || o.orderNo}</span>

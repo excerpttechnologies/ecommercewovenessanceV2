@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/auth";
 import { getCustomers, getErpOrders } from "@/repositories";
 import { getWebConnection } from "@/lib/db";
 import { mapOrder } from "@/lib/erp-mapping";
+import { orderLookupFilter } from "@/lib/order-ref";
 import { OrderModel } from "@/models/erp/order.model";
 import type { AnyDoc } from "@/models/_util";
 import { getOrderWhatsAppNotification } from "@/lib/whatsapp/notifications";
@@ -66,12 +67,13 @@ async function inventoryView(order: Order, doc: AnyDoc) {
 
 export const GET = handler(async (_req: NextRequest, ctx: Ctx) => {
   await requireAdmin("orders:read");
-  const { orderNo } = await ctx.params;
+  const { orderNo: rawOrderNo } = await ctx.params;
 
   // 1. Website database first: these are the orders this store creates and owns.
   const Orders = OrderModel(await getWebConnection());
-  const doc = await Orders.findOne({ orderNo }).lean<AnyDoc>();
+  const doc = await Orders.findOne(orderLookupFilter(rawOrderNo)).lean<AnyDoc>();
   if (doc) {
+    const orderNo = String(doc.orderNo);
     const order = mapOrder(doc);
     const [customer, movements, stock, gstRates] = await Promise.all([
       loadCustomer(order.customerId),
@@ -100,7 +102,7 @@ export const GET = handler(async (_req: NextRequest, ctx: Ctx) => {
   let erp: Order | null = null;
   let erpError: string | null = null;
   try {
-    erp = await getErpOrders().getByOrderNo(orderNo);
+    erp = await getErpOrders().getByOrderNo(rawOrderNo);
   } catch (error) {
     erpError = (error as Error).message;
   }
@@ -123,13 +125,14 @@ export const GET = handler(async (_req: NextRequest, ctx: Ctx) => {
 /** Website orders: change status (and keep stock in step). ERP orders stay read-only. */
 export const PATCH = handler(async (req: NextRequest, ctx: Ctx) => {
   const session = await requireAdmin("orders:write");
-  const { orderNo } = await ctx.params;
+  const { orderNo: rawOrderNo } = await ctx.params;
   const body = (await req.json().catch(() => ({}))) as { status?: string };
   const status = String(body.status ?? "");
 
   const M = OrderModel(await getWebConnection());
-  const doc = await M.findOne({ orderNo }).lean<AnyDoc>();
+  const doc = await M.findOne(orderLookupFilter(rawOrderNo)).lean<AnyDoc>();
   if (!doc) return fail("READ_ONLY", "RetailERP orders are read-only here. Update this order in RetailERP.", 409);
+  const orderNo = String(doc.orderNo);
 
   const current = mapOrder(doc).orderStatus;
   if (!(NEXT[current] ?? []).includes(status)) {

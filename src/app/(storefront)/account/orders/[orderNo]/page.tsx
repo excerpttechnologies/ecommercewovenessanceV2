@@ -153,6 +153,7 @@ import { Badge } from "@/components/ui/badge";
 import { orderTone } from "@/components/account/order-status";
 import { AccountCard, AccountCardTitle } from "@/components/account/account-card";
 import { OrderSubtotal, IncludedGstNote } from "@/components/account/order-subtotal";
+import { orderUrlSlug } from "@/lib/order-ref";
 import { InvoiceButton, GiftReceiptButton } from "@/components/account/order-actions";
 import { OrderItemImage } from "@/components/ui/order-item-image";
 import { resolveOrderImages } from "@/lib/order-image-resolver";
@@ -351,7 +352,7 @@ export default async function OrderPage({ params }: { params: Promise<{ orderNo:
               {/* Actions */}
               <div className="space-y-2.5">
                 {canTrack && (
-                  <Link href={`/track-order?order=${encodeURIComponent(order.orderNo)}`} className={btnPrimary}>
+                  <Link href={`/track-order?order=${encodeURIComponent(orderUrlSlug(order))}`} className={btnPrimary}>
                     <Truck className="h-4 w-4" /> Track package
                   </Link>
                 )}

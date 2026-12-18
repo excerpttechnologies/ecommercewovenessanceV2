@@ -37,7 +37,7 @@ export const GET = handler(async (req: NextRequest, ctx: { params: Promise<{ ord
     const context = await getShippingContext();
     const refresh = req.nextUrl.searchParams.get("refresh") === "1";
     const tracking = await getTracking(context, { awb: awb ?? undefined, shipmentId: shipmentId ?? undefined }, { refresh });
-    await applyTrackingToOrder(orderNo, tracking);
+    await applyTrackingToOrder(order.orderNo, tracking);
     return ok({ available: true, tracking, shipping: order.shipping }, { cache: "no-store" });
   } catch (error) {
     const safe = safeError(error);

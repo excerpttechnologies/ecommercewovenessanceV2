@@ -15,7 +15,8 @@ export function TrackOrderForm({ initialOrderNo, initialPhone }: { initialOrderN
   const lookup = useMutation({
     mutationFn: async (values: { orderNo: string; phone: string }) => {
       const qs = new URLSearchParams({ phone: values.phone });
-      return (await api<Order>(`/api/v1/orders/${encodeURIComponent(values.orderNo)}?${qs}`)).data;
+      const slug = values.orderNo.trim().replace(/^([A-Za-z]+)\/(\d{2})\/(\d+)$/, "$1-$2-$3");
+      return (await api<Order>(`/api/v1/orders/${encodeURIComponent(slug)}?${qs}`)).data;
     },
   });
 

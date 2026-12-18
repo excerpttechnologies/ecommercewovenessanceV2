@@ -13,6 +13,7 @@ import { Input, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { OrderSubtotal } from "@/components/account/order-subtotal";
 import { parseOrderSort, type OrderSortKey } from "@/lib/order-sort";
+import { orderUrlSlug } from "@/lib/order-ref";
 import type { OrderSummary } from "@/lib/order-summary";
 
 type OrderDetail = Order & { customer: Customer | null; staffLinks?: Record<string, string>; summary?: OrderSummary };
@@ -157,7 +158,7 @@ function OrdersInner() {
         sortBy={sortBy}
         sortDir={sortDir}
         onSort={toggleSort}
-        onRowClick={(o) => router.push(`/admin/orders/${o.orderNo}`)}
+        onRowClick={(o) => router.push(`/admin/orders/${orderUrlSlug(o)}`)}
         columns={[
           {
             key: "orderNo",

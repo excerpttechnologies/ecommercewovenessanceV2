@@ -39,7 +39,7 @@ export default async function TaxInvoicePage({ params }: { params: Promise<{ ord
   return (
     <div className="invoice-print-root min-h-screen bg-[#ececec]">
       <style>{A4_PRINT_CSS}</style>
-      <InvoiceActions orderNo={invoice.orderNo} invoiceNo={invoice.invoiceNo} kind="tax" />
+      <InvoiceActions orderNo={decoded} invoiceNo={invoice.invoiceNo} kind="tax" />
       <main className="overflow-x-auto px-3 py-6 print:p-0">
         <TaxInvoiceDocument snapshot={invoice.snapshot} />
       </main>

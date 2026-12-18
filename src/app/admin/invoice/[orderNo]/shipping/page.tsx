@@ -30,7 +30,7 @@ export default async function ShippingInvoicePage({ params }: { params: Promise<
   return (
     <div className="invoice-print-root min-h-screen bg-[#ececec]">
       <style>{A4_PRINT_CSS}</style>
-      <InvoiceActions orderNo={data.orderNo} invoiceNo={data.shippingRef} kind="shipping" />
+      <InvoiceActions orderNo={decoded} invoiceNo={data.shippingRef} kind="shipping" />
       <main className="overflow-x-auto px-3 py-6 print:p-0">
         <ShippingInvoiceDocument data={data} />
       </main>
