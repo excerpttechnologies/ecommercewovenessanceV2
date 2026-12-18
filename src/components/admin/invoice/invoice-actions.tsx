@@ -29,11 +29,7 @@ export function InvoiceActions({ orderNo, invoiceNo, kind }: { orderNo: string; 
         Back to Order
       </Link>
       <span className="w-full text-center text-[11px] text-muted sm:w-auto">
-        {kind === "shipping"
-          ? "Compact parcel page (200 × 120 mm). "
-          : kind === "both"
-            ? "Page 1: A4 tax invoice · Page 2: 200 × 120 mm shipping label. "
-            : "A4 page. "}
+        {"A4 page. "}
         Choose your printer, or “Save as PDF” in the print dialog.
       </span>
     </div>

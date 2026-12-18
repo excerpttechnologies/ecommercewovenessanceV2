@@ -352,7 +352,7 @@ export default function OrderDetail() {
             </button>
             <p className="text-xs text-muted">
               The first two open as separate documents in a new tab. “Print Both” opens one PDF —
-              page 1 is the A4 tax invoice, page 2 is the compact shipping label — and opens the
+              page 1 is the tax invoice, page 2 is the shipping invoice — and opens the
               print dialog automatically. The tax invoice is numbered once and keeps the same
               number when reopened.
             </p>
