@@ -132,6 +132,11 @@ export interface ShippingInvoiceData {
     handoverTo: string | null;
     origin: string | null;
     destination: string | null;
+    pickupRequested: boolean;
+    pickup: { city: string | null; state: string | null; pincode: string | null } | null;
+    package: { weight: number | null; length: number | null; breadth: number | null; height: number | null } | null;
+    routingCode: string | null;
+    rtoRoutingCode: string | null;
   };
   payment: {
     type: "COD" | "PREPAID" | "PARTIAL";
@@ -426,6 +431,17 @@ export async function buildInvoiceSnapshot(
   };
 }
 
+/** Pull a routing code off the raw Shiprocket shipping blob (keys vary between API versions). */
+function routingText(ship: NonNullable<Order["shipping"]>, ...keys: string[]): string | null {
+  const raw = ship as unknown as Record<string, unknown>;
+  for (const key of keys) {
+    const value = raw[key];
+    if (typeof value === "string" && value.trim()) return value.trim();
+    if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  }
+  return null;
+}
+
 /** Shipping invoice content, built from the live order and its Shiprocket shipment. */
 export async function buildShippingInvoice(orderNo: string): Promise<ShippingInvoiceData | null> {
   const ctx = await loadOrderContext(orderNo);
@@ -470,12 +486,31 @@ export async function buildShippingInvoice(orderNo: string): Promise<ShippingInv
     shipment: {
       salesOrderNo: order.orderNo,
       shipmentNo: ship.shiprocketShipmentId != null ? String(ship.shiprocketShipmentId) : null,
-      courierName: "Shiprocket",
+      courierName: ship.courierName ?? order.courierName ?? "Shiprocket",
       awbNo: ship.awbNo ?? order.awbNo ?? null,
       trackingId: ship.awbNo ?? order.awbNo ?? null,
       handoverTo: "Shiprocket",
       origin: origin || null,
       destination: destination || null,
+      pickupRequested: ship.pickupRequested === true,
+      pickup:
+        shipping?.pickupCity || shipping?.pickupState || shipping?.pickupPincode
+          ? {
+              city: shipping?.pickupCity ?? null,
+              state: shipping?.pickupState ?? null,
+              pincode: shipping?.pickupPincode ?? null,
+            }
+          : null,
+      package: ship.package
+        ? {
+            weight: ship.package.weight ?? null,
+            length: ship.package.length ?? null,
+            breadth: ship.package.breadth ?? null,
+            height: ship.package.height ?? null,
+          }
+        : null,
+      routingCode: routingText(ship, "routingCode", "routing_code"),
+      rtoRoutingCode: routingText(ship, "rtoRoutingCode", "rto_routing_code", "rtoRoutingcode"),
     },
     payment: {
       type: summary.paymentKind,
