@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { maskWhatsAppNumber, normaliseWhatsAppNumber } from "@/lib/whatsapp/phone";
 import { getWhatsAppConfig } from "@/lib/whatsapp/config";
 import { sendWhatsAppTemplate } from "@/lib/whatsapp/client";
-import { buildOrderTemplateParams, orderTemplateValues, otpTemplateComponents } from "@/lib/whatsapp/templates";
+import { buildOrderTemplateParams, orderTemplateValues, otpTemplateComponents, sendOrderPaymentTemplate } from "@/lib/whatsapp/templates";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -237,6 +237,65 @@ describe("WhatsApp order parameter configuration", () => {
       "totalAmount",
       "paymentStatus",
       "paymentReference",
+    ]);
+  });
+
+  it("maps WHATSAPP_ORDER_CUSTOMER_TEMPLATE and defaults order_received_confirmation to 4 body params", async () => {
+    vi.stubEnv("WHATSAPP_ENABLED", "true");
+    vi.stubEnv("WHATSAPP_ACCESS_TOKEN", "test-token");
+    vi.stubEnv("WHATSAPP_PHONE_NUMBER_ID", "123456");
+    vi.stubEnv("WHATSAPP_ORDER_TEMPLATE", "order_received_confirmation");
+    vi.stubEnv("WHATSAPP_ORDER_CUSTOMER_TEMPLATE", "order_received_confirmation");
+    vi.stubEnv("WHATSAPP_ORDER_TEMPLATE_PARAMS", "");
+    vi.stubEnv("WHATSAPP_ORDER_TEMPLATE_LANGUAGE", "en");
+
+    const cfg = getWhatsAppConfig();
+    expect(cfg.customerOrderTemplate).toBe("order_received_confirmation");
+    expect(cfg.orderTemplateParams).toEqual([
+      "customerName",
+      "orderNumber",
+      "totalAmount",
+      "deliveryAddress",
+    ]);
+
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ messages: [{ id: "wamid.order4" }] }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+
+    await sendOrderPaymentTemplate(
+      "919481170848",
+      {
+        orderNo: "WE-20261216-0005",
+        erpInvoiceNo: "WE/26/01018",
+        netAmount: 842.72,
+        paymentMode: "RAZORPAY",
+        paymentStatus: "Paid",
+        shippingAddress: {
+          name: "Indu",
+          phone: "9481170848",
+          line1: "12 MG Road",
+          city: "Bengaluru",
+          state: "Karnataka",
+          pincode: "560001",
+          country: "India",
+        },
+      },
+      cfg,
+    );
+
+    const payload = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as {
+      template: { name: string; language: { code: string }; components: Array<{ parameters: Array<{ text: string }> }> };
+    };
+    expect(payload.template.name).toBe("order_received_confirmation");
+    expect(payload.template.language.code).toBe("en");
+    expect(payload.template.components[0].parameters.map((p) => p.text)).toEqual([
+      "Indu",
+      "WE/26/01018",
+      "₹842.72",
+      "12 MG Road, Bengaluru, Karnataka, 560001, India",
     ]);
   });
 });

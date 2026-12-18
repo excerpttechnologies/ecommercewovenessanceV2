@@ -202,6 +202,7 @@ export const ORDER_TEMPLATE_PARAM_KEYS = [
   "paymentStatus",
   "paymentReference",
   "orderStatus",
+  "deliveryAddress",
 ] as const;
 
 export type OrderTemplateParamKey =
@@ -209,6 +210,8 @@ export type OrderTemplateParamKey =
 
 const DEFAULT_ORDER_PARAMS =
   "customerName,orderNumber,orderDate,paymentMethod,totalAmount,paymentStatus,paymentReference";
+const ORDER_RECEIVED_CONFIRMATION_PARAMS =
+  "customerName,orderNumber,totalAmount,deliveryAddress";
 
 export interface WhatsAppConfig {
   enabled: boolean;
@@ -266,8 +269,15 @@ const num = (
   return Math.min(max, Math.max(min, Math.round(parsed)));
 };
 
-function parseOrderParams(value: string | undefined): OrderTemplateParamKey[] {
-  const raw = text(value) || DEFAULT_ORDER_PARAMS;
+function parseOrderParams(
+  value: string | undefined,
+  orderTemplate = "",
+): OrderTemplateParamKey[] {
+  const fallback =
+    orderTemplate === "order_received_confirmation"
+      ? ORDER_RECEIVED_CONFIRMATION_PARAMS
+      : DEFAULT_ORDER_PARAMS;
+  const raw = text(value) || fallback;
   const allowed = new Set<string>(ORDER_TEMPLATE_PARAM_KEYS);
 
   const params = raw
@@ -276,7 +286,7 @@ function parseOrderParams(value: string | undefined): OrderTemplateParamKey[] {
     .filter(Boolean);
 
   if (!params.length || params.some((part) => !allowed.has(part))) {
-    return DEFAULT_ORDER_PARAMS.split(",") as OrderTemplateParamKey[];
+    return fallback.split(",") as OrderTemplateParamKey[];
   }
 
   return params as OrderTemplateParamKey[];
@@ -304,6 +314,8 @@ export function getWhatsAppConfig(): WhatsAppConfig {
     process.env.WHATSAPP_ORDER_TEMPLATE_LANG,
     sharedLanguage,
   ) || "en";
+
+  const orderTemplate = text(process.env.WHATSAPP_ORDER_TEMPLATE);
 
   return {
     enabled: bool(process.env.WHATSAPP_ENABLED, true),
@@ -379,18 +391,18 @@ export function getWhatsAppConfig(): WhatsAppConfig {
     otpTtlSec: otpTtlSeconds(),
 
     // Order template configuration
-    orderTemplate: text(
-      process.env.WHATSAPP_ORDER_TEMPLATE,
-    ),
+    orderTemplate,
 
     orderTemplateLang: orderLanguage,
 
     orderTemplateParams: parseOrderParams(
       process.env.WHATSAPP_ORDER_TEMPLATE_PARAMS,
+      orderTemplate,
     ),
 
     // Customer and owner order templates
     customerOrderTemplate: firstText(
+      process.env.WHATSAPP_ORDER_CUSTOMER_TEMPLATE,
       process.env.WA_TEMPLATE_CUSTOMER,
     ),
 

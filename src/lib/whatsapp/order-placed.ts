@@ -20,6 +20,7 @@ async function sendOrderPlacedMessages(orderNo: string) {
   const config = getWhatsAppConfig();
   const source: OrderPlacedMessageSource = {
     orderNo: String(order.orderNo),
+    erpInvoiceNo: typeof order.erpInvoiceNo === "string" ? order.erpInvoiceNo : null,
     netAmount: Number(order.netAmount ?? 0),
     paymentMode: String(order.paymentMode ?? ""),
     shippingAddress: order.shippingAddress,

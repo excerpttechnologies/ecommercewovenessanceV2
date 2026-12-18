@@ -5,6 +5,7 @@ import { sendWhatsAppTemplate, WhatsAppError, type WhatsAppTemplateComponent } f
 
 export interface OrderMessageSource {
   orderNo: string;
+  erpInvoiceNo?: string | null;
   createdAt?: Date | string;
   paymentMode?: string;
   paymentStatus?: string;
@@ -12,11 +13,21 @@ export interface OrderMessageSource {
   netAmount?: number;
   paymentTransactionId?: string | null;
   paymentGatewayOrderId?: string | null;
-  shippingAddress?: { name?: string; phone?: string };
+  shippingAddress?: {
+    name?: string;
+    phone?: string;
+    line1?: string;
+    line2?: string;
+    city?: string;
+    state?: string;
+    pincode?: string;
+    country?: string;
+  };
 }
 
 export interface OrderPlacedMessageSource {
   orderNo: string;
+  erpInvoiceNo?: string | null;
   netAmount?: number;
   paymentMode?: string;
   shippingAddress?: {
@@ -79,10 +90,10 @@ const orderPlacedAddress = (address?: OrderPlacedMessageSource["shippingAddress"
 
 export function orderPlacedCustomerParams(order: OrderPlacedMessageSource): string[] {
   return [
-    order.shippingAddress?.name,
-    order.orderNo,
-    amount(order.netAmount),
-    orderPlacedAddress(order.shippingAddress),
+    order.shippingAddress?.name || "Customer",
+    order.erpInvoiceNo || order.orderNo,
+    `₹${amount(order.netAmount)}`,
+    orderPlacedAddress(order.shippingAddress) || "-",
   ].map(cleanOrderPlacedParam);
 }
 
@@ -90,11 +101,11 @@ export function orderPlacedOwnerParams(order: OrderPlacedMessageSource): string[
   const payment = paymentMethod(order.paymentMode);
   const items = (order.items ?? []).map((item) => `${item.name ?? "-"} x${item.qty ?? 0}`).join(", ");
   return [
-    order.orderNo,
+    order.erpInvoiceNo || order.orderNo,
     order.shippingAddress?.name,
     order.shippingAddress?.phone,
     items,
-    amount(order.netAmount),
+    `₹${amount(order.netAmount)}`,
     payment,
     orderPlacedAddress(order.shippingAddress),
   ].map(cleanOrderPlacedParam);
@@ -113,13 +124,14 @@ export function orderPlacedTemplateComponents(parameters: string[]): WhatsAppTem
 export function orderTemplateValues(order: OrderMessageSource): Record<OrderTemplateParamKey, string> {
   return {
     customerName: safeParam(order.shippingAddress?.name || "Customer"),
-    orderNumber: safeParam(order.orderNo),
+    orderNumber: safeParam(order.erpInvoiceNo || order.orderNo),
     orderDate: safeParam(orderDate(order.createdAt)),
     paymentMethod: safeParam(paymentMethod(order.paymentMode)),
     totalAmount: safeParam(amount(order.netAmount)),
     paymentStatus: safeParam(order.paymentStatus === "Paid" ? "Successful" : order.paymentStatus || "Successful"),
     paymentReference: safeParam(order.paymentTransactionId || order.paymentGatewayOrderId || "—"),
     orderStatus: safeParam(order.orderStatus || "Confirmed"),
+    deliveryAddress: safeParam(orderPlacedAddress(order.shippingAddress)),
   };
 }
 
@@ -221,12 +233,17 @@ export async function sendOrderPaymentTemplate(
       false,
     );
   }
+  const components =
+    config.orderTemplate === "order_received_confirmation" && !process.env.WHATSAPP_ORDER_TEMPLATE_PARAMS?.trim()
+      ? orderPlacedTemplateComponents(orderPlacedCustomerParams(order))
+      : orderTemplateComponents(order, config.orderTemplateParams);
+
   return sendWhatsAppTemplate(
     {
       to,
       name: config.orderTemplate,
       language: config.orderTemplateLang,
-      components: orderTemplateComponents(order, config.orderTemplateParams),
+      components,
     },
     config,
   );

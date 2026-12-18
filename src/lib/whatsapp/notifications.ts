@@ -240,6 +240,7 @@ export async function sendOrderPaymentSuccessMessage(
 
   const source: OrderMessageSource = {
     orderNo: String(order.orderNo),
+    erpInvoiceNo: typeof order.erpInvoiceNo === "string" ? order.erpInvoiceNo : null,
     createdAt: order.createdAt,
     paymentMode: order.paymentMode,
     paymentStatus: order.paymentStatus,
