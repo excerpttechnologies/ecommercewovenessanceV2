@@ -90,15 +90,12 @@ export function ShippingInvoiceDocument({ data }: { data: ShippingInvoiceData })
             alt={`${business.name} and ${business.legalName}`}
             style={{ display: "block", width: "100%", height: "auto" }}
           />
-          <div style={{ marginTop: "3px", fontSize: "10px", lineHeight: 1.55, color: MUTED }}>
-            <p style={{ margin: 0, fontWeight: 700, color: INK, fontSize: "11px" }}>{business.name.toUpperCase()}</p>
-            <p style={{ margin: 0 }}>{businessAddress}</p>
-            <p style={{ margin: 0 }}>
-              GSTIN: <b>{dash(business.gstin)}</b>
-              {business.state ? ` · State: ${business.state}` : ""}
-            </p>
-            <p style={{ margin: 0 }}>
-              Phone: {dash(business.phone)} · {business.email}
+          <div style={{ marginTop: "3px", fontSize: "12px", lineHeight: 1.55, color: MUTED }}>
+            <p style={{ margin: 0, fontWeight: 700, color: INK, fontSize: "13px" }}>{business.name.toUpperCase()}</p>
+            <p style={{ margin: 0, fontWeight: 700, color: INK }}>{businessAddress}</p>
+            <p style={{ margin: 0, fontWeight: 700, color: INK }}>
+              GSTIN: {dash(business.gstin)}
+              {business.state ? ` · State: ${business.state}` : ""} · Phone: {dash(business.phone)} · {business.email}
             </p>
           </div>
         </div>
