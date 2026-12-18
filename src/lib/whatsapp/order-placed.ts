@@ -28,14 +28,19 @@ async function sendOrderPlacedMessages(orderNo: string) {
   };
   const customerPhone = normaliseWhatsAppNumber(String(order.shippingAddress?.phone ?? ""))?.e164;
   const ownerPhone = normaliseWhatsAppNumber(config.ownerPhone)?.e164;
+  const isCodOrPaid = String(order.paymentMode ?? "").toUpperCase() === "COD" || String(order.paymentStatus ?? "") === "Paid";
   const sends = [
-    {
-      label: "customer order confirmation",
-      send: () => {
-        if (!customerPhone) throw new WhatsAppError("WHATSAPP_BAD_NUMBER", "Customer WhatsApp number is invalid.", 422);
-        return sendOrderPlacedCustomerTemplate(customerPhone, source, config);
-      },
-    },
+    ...(isCodOrPaid
+      ? [
+          {
+            label: "customer order confirmation",
+            send: () => {
+              if (!customerPhone) throw new WhatsAppError("WHATSAPP_BAD_NUMBER", "Customer WhatsApp number is invalid.", 422);
+              return sendOrderPlacedCustomerTemplate(customerPhone, source, config);
+            },
+          },
+        ]
+      : []),
     {
       label: "owner order alert",
       send: () => {
