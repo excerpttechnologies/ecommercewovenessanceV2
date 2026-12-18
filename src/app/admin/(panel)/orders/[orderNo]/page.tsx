@@ -149,6 +149,7 @@ type Detail = Order & {
 
 const btn = "w-full rounded-sm border border-line px-3 py-2 text-xs uppercase tracking-widest hover:bg-ivory disabled:opacity-50";
 const btnMain = "w-full rounded-sm bg-olive px-3 py-2 text-xs uppercase tracking-widest text-white hover:opacity-90 disabled:opacity-50";
+const btnBlack = "w-full rounded-sm bg-black px-3 py-2 text-xs font-bold uppercase tracking-widest text-white hover:bg-neutral-800 disabled:opacity-50";
 const btnDanger = "w-full rounded-sm border border-red-200 px-3 py-2 text-xs uppercase tracking-widest text-red-700 hover:bg-red-50 disabled:opacity-50";
 
 const SHIPPING_TONE: Record<string, BadgeTone> = {
@@ -250,6 +251,30 @@ export default function OrderDetail() {
     }
   }
 
+  /** Issue the tax invoice (idempotent), then open the combined tax invoice + shipping label print view. */
+  async function printBoth() {
+    setInvoiceBusy(true);
+    setInvoiceMsg(null);
+    const tab = window.open("", "_blank");
+    try {
+      const res = await fetch(`/api/v1/admin/orders/${orderNo}/invoice`, { method: "POST" });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || j.ok === false) {
+        tab?.close();
+        setInvoiceMsg(j?.error?.message ?? "Could not generate the tax invoice");
+        return;
+      }
+      const url = `/admin/invoice/${encodeURIComponent(orderNo)}/both`;
+      if (tab) tab.location.href = url;
+      else window.open(url, "_blank");
+    } catch (e) {
+      tab?.close();
+      setInvoiceMsg((e as Error).message);
+    } finally {
+      setInvoiceBusy(false);
+    }
+  }
+
   if (error) return <p className="text-sm text-red-700">{(error as Error).message}</p>;
   if (!o) return <p className="text-sm text-muted">Loading…</p>;
   const a = o.shippingAddress;
@@ -322,9 +347,14 @@ export default function OrderDetail() {
             <button className={btn} onClick={generateShippingInvoice}>
               Print Shipping Invoice
             </button>
+            <button className={btnBlack} disabled={invoiceBusy} onClick={printBoth}>
+              {invoiceBusy ? "Opening…" : "Print Both (Tax Invoice + Shipping Label)"}
+            </button>
             <p className="text-xs text-muted">
-              Both open as A4 documents in a new tab. The tax invoice is numbered once and keeps the same
-              number when reopened. The shipping invoice is the copy for the outside of the parcel.
+              The first two open as separate documents in a new tab. “Print Both” opens one PDF —
+              page 1 is the A4 tax invoice, page 2 is the compact shipping label — and opens the
+              print dialog automatically. The tax invoice is numbered once and keeps the same
+              number when reopened.
             </p>
             {invoiceMsg && <p role="alert" className="text-xs text-red-700">{invoiceMsg}</p>}
           </div>
