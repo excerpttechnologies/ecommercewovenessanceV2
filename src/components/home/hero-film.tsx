@@ -7,13 +7,28 @@
  * The previous hero is still in src/components/home/hero-carousel.tsx (backup in backups/home-hero-2026-12-19).
  * To change a photo: replace the file in public/hero/ and keep the same name.
  */
-import { Bodoni_Moda, Jost } from "next/font/google";
+import localFont from "next/font/local";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, type CSSProperties } from "react";
 import "./hero-film.css";
 
-const serif = Bodoni_Moda({ subsets: ["latin"], weight: ["400", "500"], style: ["normal", "italic"], variable: "--font-lx-serif", display: "swap" });
-const sans = Jost({ subsets: ["latin"], weight: ["300", "400", "500"], variable: "--font-lx-sans", display: "swap" });
+/* Fonts are kept in ./fonts (Google Fonts, SIL Open Font License) so the build never has to download them.
+   Each file is a variable font covering the whole weight range. */
+const heroSerif = localFont({
+  src: [
+    { path: "./fonts/bodoni-moda-latin.woff2", weight: "400 900", style: "normal" },
+    { path: "./fonts/bodoni-moda-italic-latin.woff2", weight: "400 900", style: "italic" },
+  ],
+  variable: "--font-lx-serif",
+  display: "swap",
+  fallback: ["Georgia", "serif"],
+});
+const heroSans = localFont({
+  src: [{ path: "./fonts/jost-latin.woff2", weight: "100 900", style: "normal" }],
+  variable: "--font-lx-sans",
+  display: "swap",
+  fallback: ["system-ui", "sans-serif"],
+});
 
 type FilmSlide = {
   /** Photo 1 = full view, 2 = close-up, 3 = second pose. */
@@ -390,7 +405,7 @@ export function HeroFilm() {
   return (
     <section
       ref={rootRef}
-      className={`lx lx-pre ${serif.variable} ${sans.variable}`}
+      className={`lx lx-pre ${heroSerif.variable} ${heroSans.variable}`}
       aria-roledescription="carousel"
       aria-label="Featured collections"
     >
