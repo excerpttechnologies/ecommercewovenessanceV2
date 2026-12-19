@@ -15,8 +15,9 @@ import { OrderSubtotal } from "@/components/account/order-subtotal";
 import { parseOrderSort, type OrderSortKey } from "@/lib/order-sort";
 import { orderUrlSlug } from "@/lib/order-ref";
 import type { OrderSummary } from "@/lib/order-summary";
+import { IndiaPostBox } from "@/components/admin/india-post-box";
 
-type OrderDetail = Order & { customer: Customer | null; staffLinks?: Record<string, string>; summary?: OrderSummary };
+type OrderDetail = Order & { customer: Customer | null; staffLinks?: Record<string, string>; summary?: OrderSummary; isWebsite?: boolean };
 type OrderRow = Order & { _id: string; summary?: OrderSummary };
 type OrderFilter = { label: string; status?: string; paymentStatus?: string; countKey?: string };
 
@@ -42,6 +43,7 @@ const STOCK_TONE: Record<string, BadgeTone> = {
 };
 
 const SHIPPING_FILTERS = [
+  { value: "india_post", label: "India Post (manual)" },
   { value: "not_created", label: "Not shipped" },
   { value: "created", label: "Shipment created" },
   { value: "awb_assigned", label: "AWB assigned" },
@@ -130,7 +132,7 @@ function OrdersInner() {
         </div>
       </nav>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Input placeholder="Order no / phone / name…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className="max-w-xs" />
+        <Input placeholder="Order no / phone / name / tracking no…" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className="max-w-xs" />
         <Select
           aria-label="Filter by shipping status"
           value={shippingStatus}
@@ -250,7 +252,17 @@ function OrdersInner() {
             key: "orderStatus",
             label: "Status",
             sortable: true,
-            render: (o) => <Badge tone={orderTone(o.orderStatus)}>{o.orderStatus}</Badge>,
+            render: (o) => (
+              <>
+                <Badge tone={orderTone(o.orderStatus)}>{o.orderStatus}</Badge>
+                {o.shipping?.provider === "india_post" && o.shipping.manual?.trackingNo && (
+                  <>
+                    <span className="mt-1 block whitespace-nowrap text-[11px] text-muted">India Post</span>
+                    <span className="block whitespace-nowrap font-mono text-[11px] text-muted">{o.shipping.manual.trackingNo}</span>
+                  </>
+                )}
+              </>
+            ),
           },
           {
             key: "inventory",
@@ -283,7 +295,8 @@ function OrderManageModal({ orderNo, onClose }: { orderNo: string; onClose: () =
       <section role="dialog" aria-modal="true" aria-labelledby="manage-order-title" className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl bg-white shadow-xl">
         <header className="flex items-start justify-between gap-4 border-b border-line px-5 py-4 sm:px-6">
           <div>
-            <h2 id="manage-order-title" className="font-heading text-xl">{order ? `Order ${order.orderNo}` : `Order ${orderNo}`}</h2>
+            <h2 id="manage-order-title" className="font-heading text-xl">{order?.erpInvoiceNo ? `Order ${order.erpInvoiceNo}` : `Order ${order?.orderNo ?? orderNo}`}</h2>
+            {order?.erpInvoiceNo && <p className="text-xs text-muted">Ref {order.orderNo}</p>}
             {order && <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted">
               <Badge tone={orderTone(order.orderStatus)}>{order.orderStatus}</Badge>
               <span>{order.paymentMode} · {order.paymentStatus}</span>
@@ -326,7 +339,7 @@ function OrderManageModal({ orderNo, onClose }: { orderNo: string; onClose: () =
                   <p className="mb-2 text-[10px] uppercase tracking-[0.18em] text-muted">Deliver to</p>
                   <p className="text-sm font-medium">{order.customer?.name ?? address.name ?? "Customer"}</p>
                   <p className="mt-1 text-sm text-muted">{address.line1}{address.line2 ? `, ${address.line2}` : ""}<br />{address.city}, {address.state}, {address.pincode}<br />{address.phone}</p>
-                  {order.awbNo && <p className="mt-2 text-xs text-muted">AWB: {order.awbNo}</p>}
+                  {order.awbNo && order.shipping?.provider !== "india_post" && <p className="mt-2 text-xs text-muted">AWB: {order.awbNo}</p>}
                 </div>
                 <div>
                   <p className="mb-2 text-[10px] uppercase tracking-[0.18em] text-muted">Order history</p>
@@ -345,6 +358,8 @@ function OrderManageModal({ orderNo, onClose }: { orderNo: string; onClose: () =
                   ) : <p className="text-sm text-muted">No order history recorded.</p>}
                 </div>
               </div>
+
+              <IndiaPostBox key={`${order.orderNo}-${order.shipping?.manual?.at ?? ""}`} order={order} />
             </div>
           )}
         </div>

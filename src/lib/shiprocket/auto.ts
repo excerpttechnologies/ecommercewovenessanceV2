@@ -79,6 +79,8 @@ export async function createShipmentForOrder(
   const M = OrderModel(await getWebConnection());
   const doc = await M.findOne({ orderNo }).lean<AnyDoc>();
   if (!doc) return { ...empty, reason: "order_not_found" };
+  // [INDIA POST] Already posted by hand: never book a courier as well.
+  if (doc?.shipping?.provider === "india_post") return { ...empty, reason: "shipped_by_india_post" };
 
   if (doc.shiprocketShipmentId) {
     return {

@@ -54,6 +54,10 @@ export const POST = handler(async (req: NextRequest, ctx: Ctx) => {
   const orderNo = String(doc.orderNo);
 
   const order = mapOrder(doc);
+  // [INDIA POST] A parcel posted by hand must never also be booked with a Shiprocket courier.
+  if (order.shipping.provider === "india_post" && action !== "whatsapp") {
+    return fail("INDIA_POST", "This order was shipped by India Post, so Shiprocket actions are turned off for it.", 409);
+  }
   if (order.orderStatus === "Cancelled" && !["tracking", "return"].includes(action)) {
     return fail("NOT_SHIPPABLE", "This order is cancelled.", 409);
   }

@@ -87,6 +87,7 @@ import { PageHeader } from "@/components/admin/table";
 import { OrderTimeline, orderTone } from "@/components/account/order-status";
 import { OrderSubtotal, IncludedGstNote } from "@/components/account/order-subtotal";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
+import { IndiaPostBox } from "@/components/admin/india-post-box";
 
 type Detail = Order & {
   customer: Customer | null;
@@ -282,7 +283,9 @@ export default function OrderDetail() {
   const shipmentId = shipping?.shiprocketShipmentId ?? o.shiprocketShipmentId;
   const awbNo = shipping?.awbNo ?? o.awbNo;
   const courierName = shipping?.courierName ?? o.courierName;
-  const canShip = o.isWebsite && !shipmentId && ["Placed", "Confirmed", "Packed"].includes(o.orderStatus) && !["Cancelled", "Returned"].includes(o.orderStatus);
+  // [INDIA POST] Posted by hand: Shiprocket buttons are hidden so no second courier is booked.
+  const indiaPost = shipping?.provider === "india_post";
+  const canShip = !indiaPost && o.isWebsite && !shipmentId && ["Placed", "Confirmed", "Packed"].includes(o.orderStatus) && !["Cancelled", "Returned"].includes(o.orderStatus);
   const statusButtons = (o.allowedTransitions ?? []).filter((s) => s !== "Cancelled");
   const canCancel = (o.allowedTransitions ?? []).includes("Cancelled");
   const act = (action: string, okText: string, extra: Record<string, unknown> = {}) =>
@@ -498,6 +501,7 @@ export default function OrderDetail() {
                 </details>
               )}
             </div>
+            <IndiaPostBox key={`${o.orderNo}-${shipping?.manual?.at ?? ""}`} order={o} />
             <div className="space-y-2 rounded-sm border border-line p-4">
               <p className="text-[10px] uppercase tracking-widest text-muted">Actions</p>
               {canShip && (
@@ -505,10 +509,11 @@ export default function OrderDetail() {
                   {busy ? "Please wait…" : "Create shipment"}
                 </button>
               )}
-              {!!shipmentId && !awbNo && (
+              {indiaPost && <p className="text-xs text-muted">Shipped by India Post. Shiprocket actions are off for this order; update the parcel in the India Post box.</p>}
+              {!indiaPost && !!shipmentId && !awbNo && (
                 <button className={btnMain} disabled={busy} onClick={() => act("awb", "AWB assigned")}>Assign courier & AWB</button>
               )}
-              {!!shipmentId && (
+              {!indiaPost && !!shipmentId && (
                 <>
                   <button className={btn} disabled={busy} onClick={() => act("couriers", "Couriers loaded")}>Fetch couriers</button>
                   {awbNo && <button className={btn} disabled={busy} onClick={() => act("pickup", "Pickup scheduled")}>Schedule pickup</button>}

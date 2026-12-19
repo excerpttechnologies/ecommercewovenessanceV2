@@ -81,7 +81,8 @@ export const GET = handler(async (req: NextRequest) => {
     paymentFilters.push({ [O.paymentStatus]: paymentStatus });
     if (paymentStatus === "Pending") paymentFilters.push({ [O.orderStatus]: { $nin: ["Cancelled", "Returned"] } });
   }
-  if (shippingStatus) filters.push({ "shipping.status": shippingStatus });
+  if (shippingStatus === "india_post") filters.push({ "shipping.provider": "india_post" });
+  else if (shippingStatus) filters.push({ "shipping.status": shippingStatus });
   if (search) {
     filters.push({
       $or: [
@@ -93,6 +94,8 @@ export const GET = handler(async (req: NextRequest) => {
         { "shippingAddress.pincode": search },
         { "items.sku": search },
         { "items.productName": search },
+        { awbNo: search },
+        { "shipping.awbNo": search },
       ],
     });
   }

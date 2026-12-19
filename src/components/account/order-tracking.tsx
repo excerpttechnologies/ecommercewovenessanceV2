@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ExternalLink, Loader2, RefreshCw, Truck } from "lucide-react";
 
 interface TrackingEvent {
@@ -11,6 +12,8 @@ interface TrackingEvent {
 
 interface TrackingPayload {
   available: boolean;
+  /** Shipped by India Post (manual): no live events, customer checks India Post's site. */
+  manual?: boolean;
   status?: string;
   message?: string;
   trackingUrl?: string;
@@ -48,20 +51,34 @@ const LABELS: Record<string, string> = {
   failed: "Shipment could not be created",
 };
 
+/** Order status that goes with each India Post shipping status. */
+const MANUAL_ORDER_STATUS: Record<string, string> = {
+  awb_assigned: "Shipped",
+  in_transit: "Shipped",
+  out_for_delivery: "Out for delivery",
+  delivered: "Delivered",
+};
+
 /** Customer tracking panel: server-side tracking with an explicit refresh. */
 export function OrderTracking({
   orderNo,
   phone,
   onUpdated,
+  pageStatus,
 }: {
   orderNo: string;
   phone?: string;
+  /** Order status the surrounding page was drawn with; redrawn once if tracking is newer. */
+  pageStatus?: string;
   onUpdated?: () => void;
 }) {
   const [data, setData] = useState<TrackingPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const router = useRouter();
+  const refreshedPage = useRef(false);
 
   const load = useCallback(
     async (refresh: boolean) => {
@@ -77,8 +94,20 @@ export function OrderTracking({
         });
         const json = await res.json().catch(() => ({}));
         if (!res.ok || json.ok === false) throw new Error(json?.error?.message ?? "Could not load tracking");
-        setData(json.data as TrackingPayload);
-        if (refresh) onUpdated?.();
+        const payload = json.data as TrackingPayload;
+        setData(payload);
+        // India Post orders are updated by staff: if the page was drawn before the latest
+        // update (e.g. an older copy kept by the browser), redraw it once.
+        const expected = payload.manual ? MANUAL_ORDER_STATUS[payload.tracking?.status ?? ""] : undefined;
+        if (!refresh && expected && pageStatus && expected !== pageStatus && !refreshedPage.current) {
+          refreshedPage.current = true;
+          router.refresh();
+        }
+        if (refresh) {
+          onUpdated?.();
+          // Redraw the whole order page (status badge, progress steps) from the latest data.
+          router.refresh();
+        }
       } catch (err) {
         setError((err as Error).message);
       } finally {
@@ -86,7 +115,7 @@ export function OrderTracking({
         setRefreshing(false);
       }
     },
-    [orderNo, phone, onUpdated],
+    [orderNo, phone, onUpdated, router, pageStatus],
   );
 
   useEffect(() => {
@@ -103,7 +132,7 @@ export function OrderTracking({
       <div className="flex items-center justify-between gap-3">
         <p className="flex items-center gap-2 text-sm font-semibold text-ink">
           <Truck className="h-4 w-4 text-maroon" />
-          {status ? LABELS[status] ?? status : "Tracking"}
+          {status ? (data?.manual && status === "awb_assigned" ? "Shipped" : LABELS[status] ?? status) : "Tracking"}
         </p>
         <button
           type="button"
@@ -125,14 +154,29 @@ export function OrderTracking({
       {tracking?.awb && (
         <div className="mt-3 space-y-1 text-xs text-ink/80">
           <p>
-            {tracking.courierName ? `${tracking.courierName} · ` : ""}AWB <b>{tracking.awb}</b>
+            {tracking.courierName ? `${tracking.courierName} · ` : ""}{data?.manual ? "Tracking no." : "AWB"} <b>{tracking.awb}</b>
+            {data?.manual && (
+              <button
+                type="button"
+                className="ml-2 font-semibold text-maroon hover:underline"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(tracking.awb).then(() => {
+                    setCopied(true);
+                    setTimeout(() => setCopied(false), 1500);
+                  }).catch(() => undefined);
+                }}
+              >
+                {copied ? "Copied" : "Copy"}
+              </button>
+            )}
             {tracking.estimatedDelivery ? ` · ETA ${tracking.estimatedDelivery}` : data?.etaDays ? ` · ${data.etaDays} days` : ""}
           </p>
           {trackingUrl && (
             <a href={trackingUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-maroon hover:underline">
-              Open courier tracking <ExternalLink className="h-3 w-3" />
+              {data?.manual ? "Track on India Post" : "Open courier tracking"} <ExternalLink className="h-3 w-3" />
             </a>
           )}
+          {data?.manual && <p className="text-muted">Copy the number, open India Post, paste it in the consignment number box and type the captcha to see where your parcel is.</p>}
         </div>
       )}
 

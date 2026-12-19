@@ -33,6 +33,26 @@ export const GET = handler(async (req: NextRequest, ctx: { params: Promise<{ ord
     });
   }
 
+  // [INDIA POST] Posted by hand: show what staff saved, never ask Shiprocket about it.
+  const manual = order.shipping?.provider === "india_post" ? order.shipping.manual : undefined;
+  if (manual) {
+    return ok(
+      {
+        available: true,
+        manual: true,
+        tracking: {
+          awb: manual.trackingNo,
+          courierName: `India Post · ${manual.service}`,
+          status: order.shipping?.status ?? "awb_assigned",
+          trackingUrl: order.shipping?.trackingUrl,
+          events: [],
+          updatedAt: order.shipping?.updatedAt ?? manual.at ?? new Date().toISOString(),
+        },
+      },
+      { cache: "no-store" },
+    );
+  }
+
   try {
     const context = await getShippingContext();
     const refresh = req.nextUrl.searchParams.get("refresh") === "1";

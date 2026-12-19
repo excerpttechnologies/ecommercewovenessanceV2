@@ -560,9 +560,23 @@ export interface ShippingCourier {
   rating?: number;
 }
 
+/** Parcel posted by hand (India Post). Staff type the details from the post office receipt. */
+export interface ManualShipment {
+  carrier: "india_post";
+  trackingNo: string;
+  service: string;
+  postedAt?: string;
+  postage?: number;
+  note?: string;
+  by?: string;
+  at?: string;
+}
+
 export interface OrderShipping {
   status: ShippingStatus;
-  provider?: "shiprocket" | "flat";
+  provider?: "shiprocket" | "flat" | "india_post";
+  /** Set only when the order was shipped by India Post (manual). */
+  manual?: ManualShipment;
   quotedCharge?: number;
   baseCharge?: number;
   codAvailable?: boolean;

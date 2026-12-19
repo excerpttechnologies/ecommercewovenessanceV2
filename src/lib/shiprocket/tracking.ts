@@ -134,6 +134,8 @@ export async function applyTrackingToOrder(orderNo: string, result: TrackingResu
   const M = OrderModel(await getWebConnection());
   const doc = await M.findOne({ orderNo }).lean<{ orderStatus?: string; shipping?: { status?: string } }>();
   if (!doc) return;
+  // [INDIA POST] Updated by hand, never from Shiprocket tracking.
+  if ((doc.shipping as { provider?: string } | undefined)?.provider === "india_post") return;
 
   const set: Record<string, unknown> = {
     "shipping.awbNo": result.awb,

@@ -346,7 +346,7 @@ export default async function OrderPage({ params }: { params: Promise<{ orderNo:
                     {order.awbNo && <span>AWB: <b className="text-ink">{order.awbNo}</b></span>}
                   </p>
                 )}
-                {!isCancelled && <OrderTracking orderNo={order.orderNo} phone={a.phone} />}
+                {!isCancelled && <OrderTracking orderNo={order.orderNo} phone={a.phone} pageStatus={order.orderStatus} />}
               </div>
 
               {/* Actions */}

@@ -26,6 +26,8 @@ export const OrderShippingSchema = new Schema(
   {
     status: { type: String, default: "not_created", index: true },
     provider: String,
+    /** India Post (manual) shipment details typed in by staff. */
+    manual: Schema.Types.Mixed,
     quotedCharge: Number,
     baseCharge: Number,
     codAvailable: Boolean,

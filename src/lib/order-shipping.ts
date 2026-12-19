@@ -1,4 +1,5 @@
 import type { OrderShipping, ShippingStatus } from "@/domain/types";
+import { INDIA_POST_TRACKING_URL } from "@/lib/india-post";
 
 /** All shipping states an order can be in. Stored on the existing order document. */
 export const SHIPPING_STATUSES: ShippingStatus[] = [
@@ -113,6 +114,23 @@ function normalizeCouriers(value: unknown): OrderShipping["couriers"] {
   return couriers.length ? couriers : undefined;
 }
 
+function normalizeManual(value: unknown): OrderShipping["manual"] {
+  if (!value || typeof value !== "object") return undefined;
+  const raw = value as Record<string, unknown>;
+  const trackingNo = text(raw.trackingNo);
+  if (!trackingNo) return undefined;
+  return {
+    carrier: "india_post",
+    trackingNo,
+    service: text(raw.service) ?? "Speed Post",
+    postedAt: text(raw.postedAt),
+    postage: num(raw.postage),
+    note: text(raw.note),
+    by: text(raw.by),
+    at: text(raw.at),
+  };
+}
+
 /** Migration-safe defaults for old orders that have no `shipping` object yet. */
 export function normalizeOrderShipping(input?: Partial<OrderShipping> | null): OrderShipping {
   const raw = input ?? {};
@@ -129,7 +147,8 @@ export function normalizeOrderShipping(input?: Partial<OrderShipping> | null): O
       : undefined;
   return {
     status,
-    provider: raw.provider === "shiprocket" || raw.provider === "flat" ? raw.provider : undefined,
+    provider: raw.provider === "shiprocket" || raw.provider === "flat" || raw.provider === "india_post" ? raw.provider : undefined,
+    manual: normalizeManual(raw.manual),
     quotedCharge: num(raw.quotedCharge),
     baseCharge: num(raw.baseCharge),
     codAvailable: bool(raw.codAvailable),
@@ -137,7 +156,8 @@ export function normalizeOrderShipping(input?: Partial<OrderShipping> | null): O
     courierName: text(raw.courierName),
     etaDays: num(raw.etaDays),
     estimatedDelivery: text(raw.estimatedDelivery),
-    trackingUrl: text(raw.trackingUrl),
+    // India Post orders always use the current link, even if an older one was saved on the order.
+    trackingUrl: raw.provider === "india_post" ? INDIA_POST_TRACKING_URL : text(raw.trackingUrl),
     trackingStatus: text(raw.trackingStatus),
     trackingUpdatedAt: text(raw.trackingUpdatedAt),
     trackingEvents: normalizeTrackingEvents(raw.trackingEvents),
@@ -175,6 +195,7 @@ export function shippingForNewOrder(input?: Partial<OrderShipping> | null): Orde
     shiprocketOrderId: undefined,
     shiprocketShipmentId: undefined,
     awbNo: undefined,
+    manual: undefined,
     labelUrl: undefined,
     manifestUrl: undefined,
     invoiceUrl: undefined,

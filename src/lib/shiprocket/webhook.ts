@@ -126,6 +126,8 @@ export async function applyShippingWebhook(body: unknown): Promise<WebhookApplyR
   const M = OrderModel(await getWebConnection());
   const doc = await findOrder(M, event);
   if (!doc) return { ok: true, matched: false, ignored: "not_found" };
+  // [INDIA POST] Staff update these by hand; a stray Shiprocket event must not overwrite them.
+  if (doc?.shipping?.provider === "india_post") return { ok: true, matched: true, ignored: "unsupported" };
 
   const storedEvents: string[] = Array.isArray(doc?.shipping?.events) ? doc.shipping.events.map(String) : [];
   if (storedEvents.includes(event.eventKey)) return { ok: true, matched: true, ignored: "duplicate" };
