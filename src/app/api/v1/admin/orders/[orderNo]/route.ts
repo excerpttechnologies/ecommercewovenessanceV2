@@ -10,6 +10,7 @@ import type { AnyDoc } from "@/models/_util";
 import { getOrderWhatsAppNotification } from "@/lib/whatsapp/notifications";
 import { summariseOrder } from "@/lib/order-summary";
 import { loadGstRates } from "@/lib/invoice/rates";
+import { resolveOrderImages } from "@/lib/order-image-resolver";
 import { currentStockForLabels, releaseOrderInventory, stockMovementsForOrder } from "@/lib/inventory/order-inventory";
 import type { Customer, Order, OrderInventory } from "@/domain/types";
 
@@ -74,7 +75,7 @@ export const GET = handler(async (_req: NextRequest, ctx: Ctx) => {
   const doc = await Orders.findOne(orderLookupFilter(rawOrderNo)).lean<AnyDoc>();
   if (doc) {
     const orderNo = String(doc.orderNo);
-    const order = mapOrder(doc);
+    const order = await resolveOrderImages(mapOrder(doc));
     const [customer, movements, stock, gstRates] = await Promise.all([
       loadCustomer(order.customerId),
       stockMovementsForOrder(orderNo),

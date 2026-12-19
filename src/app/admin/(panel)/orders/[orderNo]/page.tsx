@@ -86,6 +86,7 @@ import type { OrderSummary } from "@/lib/order-summary";
 import { PageHeader } from "@/components/admin/table";
 import { OrderTimeline, orderTone } from "@/components/account/order-status";
 import { OrderSubtotal, IncludedGstNote } from "@/components/account/order-subtotal";
+import { OrderItemImage } from "@/components/ui/order-item-image";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { IndiaPostBox } from "@/components/admin/india-post-box";
 
@@ -313,7 +314,24 @@ export default function OrderDetail() {
           <table className="w-full text-sm">
             <thead className="text-left text-[10px] uppercase tracking-widest text-muted"><tr><th className="py-1">Item</th><th>Qty</th><th>Rate</th><th className="text-right">Amount</th></tr></thead>
             <tbody className="divide-y divide-line">
-              {o.items.map((it) => <tr key={it.sku}><td className="py-2">{it.name}<span className="block font-mono text-xs text-muted">Item Code: {it.sku}</span></td><td>{it.qty}</td><td>{formatINR(it.rate)}</td><td className="text-right">{formatINR(it.amount)}</td></tr>)}
+              {o.items.map((it, idx) => (
+                <tr key={`${it.sku}-${idx}`}>
+                  <td className="py-2">
+                    <div className="flex items-center gap-3">
+                      <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-sm border border-line bg-ivory">
+                        <OrderItemImage src={it.image} sku={it.sku} alt={it.name || `Code ${it.sku}`} sizes="44px" compact />
+                      </span>
+                      <div className="min-w-0">
+                        <span>{it.name}</span>
+                        <span className="block font-mono text-xs text-muted">Item Code: {it.sku}</span>
+                      </div>
+                    </div>
+                  </td>
+                  <td className="align-middle">{it.qty}</td>
+                  <td className="align-middle">{formatINR(it.rate)}</td>
+                  <td className="align-middle text-right">{formatINR(it.amount)}</td>
+                </tr>
+              ))}
             </tbody>
             <tfoot className="text-sm">
               <OrderSubtotal layout="table" subtotal={o.summary?.subTotal ?? o.subTotal} gstTotal={o.summary?.gstTotal ?? o.gstTotal} />

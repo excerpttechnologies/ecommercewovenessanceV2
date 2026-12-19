@@ -12,6 +12,7 @@ import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Input, Select } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { OrderSubtotal } from "@/components/account/order-subtotal";
+import { OrderItemImage } from "@/components/ui/order-item-image";
 import { parseOrderSort, type OrderSortKey } from "@/lib/order-sort";
 import { orderUrlSlug } from "@/lib/order-ref";
 import type { OrderSummary } from "@/lib/order-summary";
@@ -189,6 +190,44 @@ function OrdersInner() {
             },
           },
           {
+            key: "image",
+            label: "Image",
+            render: (o) => {
+              if (!o.items.length) return <span className="text-xs text-muted">—</span>;
+              const visible = o.items.slice(0, 2);
+              const extra = o.items.length - visible.length;
+              return (
+                <div
+                  className="flex items-center gap-1"
+                  title={o.items.map((it) => `${it.name || it.sku} (${it.sku})`).join(", ")}
+                >
+                  {visible.map((it, idx) => {
+                    const showMore = idx === 1 && extra > 0;
+                    return (
+                      <span
+                        key={`${it.sku}-${idx}`}
+                        className="relative h-10 w-10 shrink-0 overflow-hidden rounded-sm border border-line bg-ivory"
+                      >
+                        <OrderItemImage
+                          src={it.image}
+                          sku={it.sku}
+                          alt={it.name || `Code ${it.sku}`}
+                          sizes="40px"
+                          compact
+                        />
+                        {showMore && (
+                          <span className="absolute inset-0 flex items-center justify-center bg-ink/65 text-[11px] font-semibold text-white">
+                            +{extra}
+                          </span>
+                        )}
+                      </span>
+                    );
+                  })}
+                </div>
+              );
+            },
+          },
+          {
             key: "customer",
             label: "Customer",
             sortable: true,
@@ -320,8 +359,18 @@ function OrderManageModal({ orderNo, onClose }: { orderNo: string; onClose: () =
                     </thead>
                     <tbody className="divide-y divide-line">
                       {order.items.map((item, index) => <tr key={`${item.sku}-${index}`}>
-                        <td className="py-2">{item.name || item.sku}<span className="block font-mono text-xs text-muted">{item.sku}</span></td>
-                        <td>{item.qty}</td><td>{formatINR(item.rate)}</td><td className="text-right">{formatINR(item.amount)}</td>
+                        <td className="py-2">
+                          <div className="flex items-center gap-3">
+                            <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-sm border border-line bg-ivory">
+                              <OrderItemImage src={item.image} sku={item.sku} alt={item.name || `Code ${item.sku}`} sizes="44px" compact />
+                            </span>
+                            <div className="min-w-0">
+                              <span>{item.name || item.sku}</span>
+                              <span className="block font-mono text-xs text-muted">{item.sku}</span>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="align-middle">{item.qty}</td><td className="align-middle">{formatINR(item.rate)}</td><td className="align-middle text-right">{formatINR(item.amount)}</td>
                       </tr>)}
                     </tbody>
                     <tfoot className="text-sm">

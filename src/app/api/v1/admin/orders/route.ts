@@ -11,6 +11,7 @@ import { summariseOrder } from "@/lib/order-summary";
 import { parseOrderSort, sortSummarisedOrders } from "@/lib/order-sort";
 import { orderMongoSort } from "@/lib/order-sort-mongo";
 import { loadGstRates } from "@/lib/invoice/rates";
+import { resolveOrderImages } from "@/lib/order-image-resolver";
 import type { AnyDoc } from "@/models/_util";
 
 export const dynamic = "force-dynamic";
@@ -223,7 +224,8 @@ export const GET = handler(async (req: NextRequest) => {
   // here is the same GST the tax invoice prints.
   const gstRates = await loadGstRates(merged.flatMap((order) => order.items.map((item) => item.sku)));
   const summarized = merged.map((order) => ({ ...order, summary: summariseOrder(order, { gstRates }) }));
-  const items = sortSummarisedOrders(summarized, sortBy, sortDir).slice((page - 1) * limit, page * limit);
+  const paged = sortSummarisedOrders(summarized, sortBy, sortDir).slice((page - 1) * limit, page * limit);
+  const items = await Promise.all(paged.map((order) => resolveOrderImages(order)));
 
   return ok(items, {
     total,
