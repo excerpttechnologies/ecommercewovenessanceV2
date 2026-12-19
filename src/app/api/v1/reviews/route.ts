@@ -72,12 +72,13 @@ export const GET = handler(async (req: NextRequest) => {
 
   const sortParam = params.get("sort") || "newest";
 
+  // `_id` breaks ties: without it, reviews with the same date can repeat on two pages while others are skipped.
   const sort: Record<string, 1 | -1> =
     sortParam === "highest"
-      ? { rating: -1, createdAt: -1 }
+      ? { rating: -1, createdAt: -1, _id: -1 }
       : sortParam === "lowest"
-        ? { rating: 1, createdAt: -1 }
-        : { createdAt: -1 };
+        ? { rating: 1, createdAt: -1, _id: -1 }
+        : { createdAt: -1, _id: -1 };
 
   const filter: Record<string, unknown> = { status: "approved" };
 
