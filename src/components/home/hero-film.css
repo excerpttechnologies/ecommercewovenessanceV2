@@ -1,0 +1,153 @@
+/* Home page hero ("film" carousel). Every class starts with "lx-" so nothing else on the site is affected.
+   Ported from the approved demo in demo/combined-hero (2026-12-19). Old hero: src/components/home/hero-carousel.tsx */
+.lx{
+  --lx-ink:#26222B; --lx-ink-2:#4F4852; --lx-pink:#C2185B; --lx-pink-2:#A3124B; --lx-gold:#BB9A5E; --lx-gold-ink:#7C5E2A; --lx-ivory:#FCFAF7;
+  --lx-serif:var(--font-lx-serif), "Bodoni Moda", Georgia, serif; --lx-sans:var(--font-lx-sans), "Jost", system-ui, sans-serif;
+  --lx-ease:cubic-bezier(.7,0,.2,1); --lx-out:cubic-bezier(.16,1,.3,1);
+  --lx-pad:clamp(20px,5.5vw,96px);
+  position:relative;height:calc(100vh - var(--lx-hdr,150px));height:calc(100svh - var(--lx-hdr,150px));
+  min-height:560px;max-height:960px;overflow:hidden;background:var(--lx-ivory);isolation:isolate;
+  color:var(--lx-ink);font-family:var(--lx-sans);-webkit-font-smoothing:antialiased}
+.lx *{box-sizing:border-box}
+.lx-stage{position:absolute;inset:0;overflow:hidden}
+.lx-par{position:absolute;inset:-1.5%;transition:transform 1.4s var(--lx-out);will-change:transform}
+.lx-slides,.lx-weave{position:absolute;inset:0}
+.lx-slide{position:absolute;inset:0;overflow:hidden;opacity:0}
+.lx-slide.lx-on,.lx-slide.lx-leave{opacity:1}
+/* photo crop before the script runs (the script then sets the same values) */
+.lx-slide{--pos:var(--dpos);--pos3:var(--dpos3)}
+@media (max-width:767px){.lx-slide{--pos:var(--mpos);--pos2:var(--mpos2);--pos3:var(--mpos3)}}
+.lx-slide img,.lx-strip img{position:absolute;top:0;left:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:var(--pos,78% 20%)}
+.lx-slide.lx-leave{filter:brightness(1.06) saturate(.85);transition:filter 1.2s ease}
+.lx-strip{position:absolute;top:0;height:100%;overflow:hidden}
+.lx-thread{position:absolute;top:0;bottom:0;left:0;width:1px;background:linear-gradient(to bottom,transparent,rgba(194,24,91,.75),transparent);opacity:0}
+
+/* the film from demo 2, used on every slide: three photos, slow camera moves and dissolves, 12 s */
+.lx-shot{position:absolute;inset:0;overflow:hidden}
+.lx-b,.lx-c{opacity:0}
+.lx-a img{transform-origin:80% 12%}
+.lx-slide .lx-b img{object-position:var(--pos2,55% 50%);transform-origin:60% 50%}
+.lx-slide .lx-c img{object-position:var(--pos3,var(--pos));transform-origin:88% 12%}
+.lx-slide.lx-play .lx-a img{animation:lx-a 12s linear infinite}
+.lx-slide.lx-play .lx-b{animation:lx-b-o 12s linear infinite}
+.lx-slide.lx-play .lx-b img{animation:lx-b-t 12s linear infinite}
+.lx-slide.lx-play .lx-c{animation:lx-c-o 12s linear infinite}
+.lx-slide.lx-play .lx-c img{animation:lx-c-t 12s linear infinite}
+@keyframes lx-a{0%{transform:scale(1)}30%{transform:scale(1.035)}77.5%{transform:scale(1.09);animation-timing-function:cubic-bezier(.25,.1,.25,1)}100%{transform:scale(1)}}
+@keyframes lx-b-o{0%,25%{opacity:0}31.7%,59.2%{opacity:1}60%,100%{opacity:0}}
+@keyframes lx-b-t{0%,25%{transform:scale(1.16) translateX(2.2%)}60%,100%{transform:scale(1.08) translateX(-2.2%)}}
+@keyframes lx-c-o{0%,52.5%{opacity:0}59.2%,77.5%{opacity:1}84.2%,100%{opacity:0}}
+@keyframes lx-c-t{0%,52.5%{transform:scale(1.02)}84.2%,100%{transform:scale(1.07) translate(-1%,0)}}
+.lx.lx-paused .lx-slide *{animation-play-state:paused!important}
+
+/* ivory light on the left and bottom keeps text readable over every clip */
+.lx-shade{position:absolute;inset:0;pointer-events:none;background:
+  linear-gradient(90deg,rgba(252,250,247,.95) 0%,rgba(252,250,247,.84) 26%,rgba(252,250,247,.4) 46%,rgba(252,250,247,0) 62%),
+  linear-gradient(to top,rgba(252,250,247,.96) 0%,rgba(252,250,247,.82) 11%,rgba(252,250,247,0) 25%)}
+
+/* text */
+.lx-content{position:absolute;inset:0;z-index:5;display:flex;align-items:center;padding:40px var(--lx-pad) 130px;pointer-events:none}
+.lx-copy{max-width:min(760px,54vw);pointer-events:auto;transition:transform 1.4s var(--lx-out)}
+.lx-copy.lx-out{opacity:0;transform:translateY(-14px);transition:opacity .45s ease,transform .6s var(--lx-ease)}
+.lx-mask{display:block;overflow:hidden;padding-bottom:.26em;margin-bottom:-.22em}
+.lx-mask>span{display:inline-block;transform:translateY(120%);transition:transform 1.2s var(--lx-out);transition-delay:var(--d,0ms)}
+.lx-copy.lx-in .lx-mask>span{transform:none}
+.lx-eyebrow{display:flex;align-items:center;gap:16px;margin:0 0 24px;font-size:11.5px;font-weight:500;letter-spacing:.3em;text-transform:uppercase;color:var(--lx-gold-ink)}
+.lx-line{width:48px;height:1px;flex:none;background:var(--lx-gold);transform:scaleX(0);transform-origin:left;transition:transform 1.2s var(--lx-out)}
+.lx-copy.lx-in .lx-line{transform:none}
+.lx-title{margin:0;font-variation-settings:"opsz" 24;font-family:var(--lx-serif);font-weight:400;font-size:clamp(44px,5.6vw,98px);line-height:1.04;letter-spacing:-.015em;color:var(--lx-ink)}
+.lx-title em{font-style:italic;color:var(--lx-pink);padding-right:.06em}
+.lx-sub{margin:24px 0 0;max-width:440px;font-size:clamp(15px,1.2vw,17.5px);font-weight:400;line-height:1.65;color:var(--lx-ink-2)}
+.lx-sub>span{display:block}
+.lx-ctas{display:flex;flex-wrap:wrap;align-items:center;gap:16px 32px;margin-top:34px;opacity:0;transform:translateY(16px);transition:opacity 1s var(--lx-out) 650ms,transform 1.2s var(--lx-out) 650ms}
+.lx-copy.lx-in .lx-ctas{opacity:1;transform:none}
+.lx-btn{display:inline-flex;align-items:center;gap:14px;height:54px;padding:0 32px;border-radius:999px;background:var(--lx-pink);font-size:12px;font-weight:500;letter-spacing:.22em;text-transform:uppercase;color:#fff;transition:background .4s}
+.lx-btn:hover{background:var(--lx-pink-2)}
+.lx-btn svg{width:18px;height:18px;transition:transform .5s var(--lx-out)}
+.lx-btn:hover svg{transform:translateX(5px)}
+.lx-link{position:relative;padding:6px 0;font-size:12px;font-weight:500;letter-spacing:.22em;text-transform:uppercase;color:var(--lx-ink)}
+.lx-link::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--lx-gold);transform-origin:right;transition:transform .6s var(--lx-out)}
+.lx-link:hover{color:var(--lx-pink)}
+.lx-link:hover::after{transform:scaleX(.3)}
+.lx-ico{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.lx a:focus-visible,.lx button:focus-visible{outline:2px solid var(--lx-pink);outline-offset:4px}
+
+/* bottom timeline */
+.lx-foot{position:absolute;left:var(--lx-pad);right:var(--lx-pad);bottom:26px;z-index:6;display:grid;grid-template-columns:auto 1fr auto;align-items:end;gap:clamp(24px,4vw,64px);transition:opacity 1.2s .4s var(--lx-out),transform 1.2s .4s var(--lx-out)}
+.lx.lx-pre .lx-foot{opacity:0;transform:translateY(20px)}
+.lx-counter{display:flex;align-items:baseline;gap:12px;font-family:var(--lx-serif)}
+.lx-now{display:inline-block;overflow:hidden;height:1em;font-size:50px;line-height:1;min-width:1.3em;color:var(--lx-pink)}
+.lx-now span{display:block;transition:transform .9s var(--lx-ease)}
+.lx-sep{width:34px;height:1px;background:var(--lx-gold);transform:translateY(-14px)}
+.lx-tot,.lx-num{font-variation-settings:"opsz" 11}
+.lx-tot{font-size:19px;color:var(--lx-ink-2)}
+.lx-chapters{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:clamp(12px,2vw,28px);list-style:none;margin:0;padding:0}
+.lx-chapter{position:relative;width:100%;text-align:left;padding-top:16px;color:var(--lx-ink-2);transition:color .4s}
+.lx-chapter:hover,.lx-chapter.lx-active{color:var(--lx-ink)}
+.lx-track{position:absolute;top:0;left:0;right:0;height:2px;background:rgba(38,34,43,.16);overflow:hidden}
+.lx-fill{position:absolute;inset:0;background:var(--lx-pink);transform:scaleX(0);transform-origin:left}
+.lx-num{font-family:var(--lx-serif);font-style:italic;font-size:15px;color:var(--lx-pink);margin-right:10px}
+.lx-name{font-size:11px;font-weight:500;letter-spacing:.2em;text-transform:uppercase;white-space:nowrap}
+.lx-controls{display:flex;gap:8px}
+.lx-ctrl{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;border:1px solid rgba(38,34,43,.28);background:rgba(252,250,247,.6);color:var(--lx-ink);transition:border-color .4s,background .4s,color .4s}
+.lx-ctrl:hover{border-color:var(--lx-pink);background:var(--lx-pink);color:#fff}
+.lx-ctrl svg{width:18px;height:18px}
+
+/* intro: pink and gold threads weave across the hero, then an ivory curtain opens */
+.lx-intro{position:absolute;inset:0;z-index:20}
+.lx-intro.lx-gone{display:none}
+/* safety net: if the page's code is slow or fails, the curtain still lifts and the text shows */
+.lx-intro:not(.lx-open){animation:lx-intro-fallback .8s ease 6s forwards}
+@keyframes lx-intro-fallback{to{opacity:0;visibility:hidden}}
+.lx.lx-pre .lx-mask>span,.lx.lx-pre .lx-ctas{animation:lx-copy-fallback .8s ease 6.5s forwards}
+@keyframes lx-copy-fallback{to{opacity:1;transform:none}}
+.lx-curtain{position:absolute;top:0;bottom:0;width:50.5%;background:var(--lx-ivory);transition:transform 1.25s var(--lx-ease)}
+.lx-curtain.lx-l{left:0}.lx-curtain.lx-r{right:0}
+.lx-intro.lx-open .lx-curtain.lx-l{transform:translateX(-101%)}
+.lx-intro.lx-open .lx-curtain.lx-r{transform:translateX(101%)}
+.lx-loom{position:absolute;inset:0;width:100%;height:100%;transition:opacity .7s ease}
+.lx-intro.lx-open .lx-loom{opacity:0}
+.lx-mark{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;pointer-events:none;background:radial-gradient(closest-side,rgba(252,250,247,1) 62%,rgba(252,250,247,0) 100%) center/min(900px,150vw) 560px no-repeat;transition:opacity .6s ease,transform 1s var(--lx-ease)}
+.lx-mark img{display:block;width:clamp(230px,25vw,400px);height:auto;opacity:0;transform:translateY(14px);transition:opacity 1s var(--lx-out),transform 1.2s var(--lx-out)}
+.lx-mark i{width:0;height:1px;background:linear-gradient(90deg,transparent,var(--lx-gold),transparent);transition:width 1.2s .1s var(--lx-out)}
+.lx-mark span{font-family:var(--lx-serif);font-style:italic;font-size:clamp(16px,1.6vw,21px);color:var(--lx-gold-ink);opacity:0;transform:translateY(10px);transition:opacity 1s .25s var(--lx-out),transform 1.2s .25s var(--lx-out)}
+.lx-intro.lx-mark-in .lx-mark img,.lx-intro.lx-mark-in .lx-mark span{opacity:1;transform:none}
+.lx-intro.lx-mark-in .lx-mark i{width:min(260px,50vw)}
+.lx-intro.lx-open .lx-mark{opacity:0;transform:scale(1.04)}
+.lx-skip{position:absolute;right:24px;bottom:20px;font-size:11px;letter-spacing:.24em;text-transform:uppercase;color:var(--lx-ink-2);padding:10px 4px}
+.lx-skip:hover{color:var(--lx-pink)}
+.lx-intro.lx-open .lx-skip{opacity:0}
+
+
+/* keep the slide controls clear of the site's fixed "Need help?" and WhatsApp buttons (bottom right) */
+@media (min-width:768px){.lx-foot{right:max(var(--lx-pad),220px)}}
+@media (max-width:1180px){.lx-chapter:not(.lx-active) .lx-name{display:none}}
+@media (max-width:1023px){.lx-chapter .lx-name{display:none}}
+/* phones: the clip fills the top, the text sits below it on ivory */
+@media (max-width:767px){
+  .lx{height:calc(100svh - var(--lx-hdr,110px));min-height:640px}
+  .lx-par{inset:0 0 40% 0}
+  .lx-shade{background:linear-gradient(to top,rgba(252,250,247,1) 0%,rgba(252,250,247,1) 42%,rgba(252,250,247,.88) 50%,rgba(252,250,247,0) 66%)}
+  .lx-content{align-items:flex-end;padding:30px 22px 148px}
+  .lx-copy{max-width:none}
+  .lx-eyebrow{font-size:10px;letter-spacing:.22em;margin-bottom:12px;gap:12px}
+  .lx-line{width:26px}
+  .lx-title{font-size:clamp(34px,10.2vw,48px)}
+  .lx-sub{margin-top:12px;font-size:14.5px;line-height:1.5}
+  .lx-ctas{margin-top:18px;gap:12px 22px}
+  .lx-btn{height:48px;padding:0 24px;font-size:11px;letter-spacing:.18em}
+  .lx-link{font-size:11px;letter-spacing:.16em}
+  /* sits above the site's fixed "Need help?" and WhatsApp buttons */
+  .lx-foot{left:22px;right:22px;bottom:78px;grid-template-columns:auto 1fr auto;gap:18px;align-items:center}
+  .lx-controls .lx-ctrl:not(#lxPause){display:none}
+  .lx-ctrl{width:44px;height:44px}
+  .lx-chapter{padding:20px 0}
+  .lx-track{top:50%}
+  .lx-num{display:none}
+  .lx-now{font-size:34px}
+  .lx-sep{width:16px;transform:translateY(-9px)}
+  .lx-tot{font-size:15px}
+}
+@media (prefers-reduced-motion:reduce){
+  .lx *,.lx *::before,.lx *::after{animation:none!important;transition-duration:.01ms!important;transition-delay:0s!important}
+}

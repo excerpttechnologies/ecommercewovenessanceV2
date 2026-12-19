@@ -6,7 +6,9 @@ import { getMasterData, getSite } from "@/repositories";
 import { collectionToListParams } from "@/repositories/web/site.repository";
 import { getSettings } from "@/lib/site-data";
 import { ERP_CATEGORY_TITLES, getErpFilterChips, getErpHomeSections, type StorefrontCategoryGroup } from "@/lib/barcode-image-series";
-import { HeroCarousel } from "@/components/home/hero-carousel";
+// Old hero (kept for rollback; backup in backups/home-hero-2026-12-19):
+// import { HeroCarousel } from "@/components/home/hero-carousel";
+import { HeroFilm } from "@/components/home/hero-film";
 import { CuratedCollections } from "@/components/home/curated-collections";
 import { CategoryTiles, ChipStrip, HelpJump, HomeSeoContent, InstagramStrip, LifestyleBanners, Newsletter, ProductSection, SupportPanel, Testimonials, TrustBadges } from "@/components/home/sections";
 import { JsonLd } from "@/components/seo/json-ld";
@@ -176,11 +178,11 @@ if (trustIndex >= 0 && instagramIndex >= 0) {
         align: banner.align,
       };
     });
-  const hero = (
-    <HeroCarousel
-      slides={configuredHeroSlides.length ? configuredHeroSlides : fallbackHeroSlides}
-    />
-  );
+  // New film hero (2026-12-19). It has its own slides, so the admin "hero" banners above are not shown.
+  // To go back: use <HeroCarousel slides={configuredHeroSlides.length ? configuredHeroSlides : fallbackHeroSlides} />
+  void configuredHeroSlides;
+  void fallbackHeroSlides;
+  const hero = <HeroFilm />;
   const rendered = await Promise.all(
   orderedHomepageSections.map(async (s) => {
       const cfg = (s.config ?? {}) as Record<string, unknown>;
