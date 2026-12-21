@@ -9,22 +9,22 @@ import type { AnyDoc } from "@/models/_util";
 type Db = NonNullable<Awaited<ReturnType<typeof getErpWriteConnection>>["db"]>;
 
 /**
- * Paid Website Order → RetailERP `E-COM` Customer + `PosInvoice` (`TFJ/26/XXXXX`) Sync.
+ * Paid Website Order → RetailERP `E-COM` Customer + `PosInvoice` (`WE/26/XXXXX`) Sync.
  *
  * Runs strictly on `ecommercewovenessanceV2`:
  *  1. Triggered ONLY after an order transitions to `Paid` (never on Failed/Cancelled/Pending).
  *  2. Matches or creates the buyer inside ERP's active contact collection (`contact` or split
  *     `customer`) under Contact Type `E-COM` so they appear at `/admin/contact/customer`.
- *  3. Reserves the next `TFJ/26/XXXXX` bill number using ERP's exact `docsetup` + atomic
- *     `counter` algorithm (`lib/docnumber.js` + `models/Counter.js`), staying continuous with
- *     offline store counter bills.
- *  4. Inserts the `posinvoice` document WITHOUT deducting `barcodeLabel` stock again (stock
- *     was already deducted once by `order-inventory.ts` with `ECOM_OUT`).
+ *  3. Reserves the next `WE/26/XXXXX` bill number using ERP's exact `docsetup` (`Ecomm Invoice`)
+ *     + atomic `counter` algorithm (`lib/docnumber.js` + `models/Counter.js`).
+ *  4. Inserts the `posinvoice` document under `TEMPLE FABRICS C2` (no counter by default)
+ *     WITHOUT deducting `barcodeLabel` stock again (stock was already deducted once by
+ *     `order-inventory.ts` with `ECOM_OUT`).
  */
 
 const DEFAULT_BUSINESS_ID = "6a853cdefb266c4358beb548"; // TEMPLE FABRICS
-const DEFAULT_LOCATION_ID = "6a858d389d37d436b1fc02b0"; // TEMPLE FABRIC JNR
-const DEFAULT_COUNTER_ID = "6ae9a4c39c14dc0a699785da"; // JNR Main
+const DEFAULT_LOCATION_ID = "6a8548c740f8ec449f69ce63"; // TEMPLE FABRICS C2
+const DEFAULT_COUNTER_ID = ""; // Online C2 bills store counterId: null unless a C2 counter is configured
 const DEFAULT_ECOM_TYPE_ID = "6b08300a00dc7189ef3e25c8"; // E-COM (TEMPLE FABRICS)
 const LOCK_STALE_MS = 5 * 60 * 1000;
 
@@ -178,7 +178,7 @@ export function buildPosInvoicePayload(args: {
   invoiceNo: string;
   businessId: string;
   locationId: string;
-  counterId: string;
+  counterId: string | null;
   finYear: string;
   customerDoc: AnyDoc;
   resolvedItems: Array<{
@@ -308,7 +308,7 @@ export function buildPosInvoicePayload(args: {
     finYear: args.finYear,
     date: istBusinessDateMidnight(paidDate),
     invoiceNo: args.invoiceNo,
-    counterId: toObjectIdOrString(args.counterId),
+    counterId: args.counterId ? toObjectIdOrString(args.counterId) : null,
     customerId: c._id,
     customerContact: c.billingMobile || "",
     customerSnapshot,
@@ -351,17 +351,21 @@ export function buildPosInvoicePayload(args: {
 async function resolvePosScope(erpDb: Db) {
   const businessId = (process.env.ERP_POS_BUSINESS_ID || DEFAULT_BUSINESS_ID).trim();
   const locationId = (process.env.ERP_POS_LOCATION_ID || DEFAULT_LOCATION_ID).trim();
-  let counterId = (process.env.ERP_POS_COUNTER_ID || DEFAULT_COUNTER_ID).trim();
+  const preferredCounterId = (process.env.ERP_POS_COUNTER_ID || DEFAULT_COUNTER_ID).trim();
+  let counterId: string | null = null;
 
   const counters = erpDb.collection("poscounter");
   const counterDoc =
-    (counterId ? await counters.findOne({ _id: toObjectIdOrString(counterId) as never }) : null) ||
+    (preferredCounterId ? await counters.findOne({ _id: toObjectIdOrString(preferredCounterId) as never }) : null) ||
     (await counters.findOne({
       locationId: toObjectIdOrString(locationId),
       businessId: toObjectIdOrString(businessId),
       status: { $ne: "Inactive" },
     })) ||
-    (await counters.findOne({ locationId: toObjectIdOrString(locationId) }));
+    (await counters.findOne({
+      locationId: toObjectIdOrString(locationId),
+      status: { $ne: "Inactive" },
+    }));
 
   if (counterDoc?._id) counterId = String(counterDoc._id);
   return { businessId, locationId, counterId };
@@ -817,7 +821,7 @@ async function resolvePosLineItems(erpDb: Db, order: AnyDoc) {
 /**
  * Sync one Paid website order (`WE-...`) to RetailERP:
  *  - Ensures customer exists under Contact Type `E-COM` (`grooretailerp1.contact`/`customer`)
- *  - Creates POS Invoice (`TFJ/26/XXXXX`) in `grooretailerp1.posinvoice`
+ *  - Creates POS Invoice (`WE/26/XXXXX`) under `TEMPLE FABRICS C2` in `grooretailerp1.posinvoice`
  *  - Persists `erpInvoiceNo` + `erpInvoiceId` on `woven_essence_web.orders`
  */
 export async function syncPaidOrderToErpPos(

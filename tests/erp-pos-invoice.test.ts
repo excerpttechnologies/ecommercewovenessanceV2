@@ -228,13 +228,13 @@ describe("ERP POS invoice & E-COM customer sync helpers", () => {
     const at = new Date("2026-12-17T14:00:00.000Z");
     const first = await nextPosInvoiceNumber(fakeDb as never, {
       businessId: "6a853cdefb266c4358beb548",
-      locationId: "6a858d389d37d436b1fc02b0",
+      locationId: "6a8548c740f8ec449f69ce63",
       finYear: "2026-2027",
       at,
     });
     const second = await nextPosInvoiceNumber(fakeDb as never, {
       businessId: "6a853cdefb266c4358beb548",
-      locationId: "6a858d389d37d436b1fc02b0",
+      locationId: "6a8548c740f8ec449f69ce63",
       finYear: "2026-2027",
       at,
     });
@@ -244,5 +244,58 @@ describe("ERP POS invoice & E-COM customer sync helpers", () => {
     expect([...counters.keys()][0]).toBe(
       "doc:Ecomm Invoice:WE/26/|6a853cdefb266c4358beb548|6a858ded9d37d436b1fc02dc|-",
     );
+  });
+
+  it("supports TEMPLE FABRICS C2 POS invoices with null counterId", () => {
+    const payload = buildPosInvoicePayload({
+      order: {
+        orderNo: "WE-20261221-0001",
+        shippingCharge: 150,
+        discountTotal: 0,
+        netAmount: 640,
+        paymentTransactionId: "pay_C2Test",
+        paidAt: new Date("2026-12-21T06:00:00.000Z"),
+      },
+      invoiceNo: "WE/26/01022",
+      businessId: "6a853cdefb266c4358beb548",
+      locationId: "6a8548c740f8ec449f69ce63",
+      counterId: null,
+      finYear: "2026-2027",
+      customerDoc: {
+        _id: "cust_c2",
+        typeId: "6b08300a00dc7189ef3e25c8",
+        firstName: "Sanju",
+        billingMobile: "9384501811",
+        contactId: "e-com22",
+      },
+      resolvedItems: [
+        {
+          itemId: "item_c2",
+          barcodeNo: "12A1652",
+          itemCode: "12A1652",
+          name: "12A1652",
+          description: "FAUX, BLENDS OF MADRAS CHECKS!! FABRIC",
+          hsn: "5407",
+          gst: 5,
+          uom: "Mtr",
+          uomType: "MTR",
+          groupName: "FABRICS",
+          batchType: "batch",
+          qty: 1,
+          closing: 5,
+          rsp: 490,
+          rate: 490,
+          image: "",
+          grcNo: "01234",
+          netAmount: 490,
+        },
+      ],
+      at: new Date("2026-12-21T06:00:00.000Z"),
+    });
+
+    expect(String(payload.locationId)).toBe("6a8548c740f8ec449f69ce63");
+    expect(payload.counterId).toBeNull();
+    expect(payload.staffNote).toBe("ONLINE_E_COM");
+    expect(payload.invoiceNo).toBe("WE/26/01022");
   });
 });
