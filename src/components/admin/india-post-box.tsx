@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Order } from "@/domain/types";
 import { api } from "@/hooks/api";
+import { askConfirm } from "@/store/confirm";
 import {
   INDIA_POST_NEXT,
   INDIA_POST_SERVICES,
@@ -62,12 +63,12 @@ export function IndiaPostBox({ order }: { order: Order & { isWebsite?: boolean }
     }
   }
 
-  function save() {
+  async function save() {
     const number = normalizeTrackingNo(trackingNo);
     if (!number) return setError("Enter the tracking number from the post office receipt.");
     if (!isValidTrackingNo(number)) return setError("Use the India Post format: 2 letters, 9 numbers, then IN (like EM123456789IN).");
     if (postage && !(Number(postage) >= 0)) return setError("Postage must be an amount in rupees, like 80.");
-    if (!isIndiaPost && !confirm(`Mark this order as shipped by India Post with ${number}?`)) return;
+    if (!isIndiaPost && !(await askConfirm({ title: "Mark as shipped by India Post?", message: `Tracking number ${number}. The order moves to Shipped and Shiprocket is turned off for it.`, confirmLabel: "Yes, mark shipped" }))) return;
     void send(
       { action: "ship", trackingNo: number, service, postedAt: postedAt || undefined, postage: postage || undefined, note },
       isIndiaPost ? "Tracking details updated." : "Saved. The order is now Shipped.",
@@ -123,8 +124,8 @@ export function IndiaPostBox({ order }: { order: Order & { isWebsite?: boolean }
                   type="button"
                   className={btn}
                   disabled={busy}
-                  onClick={() => {
-                    if (s === "Delivered" && !confirm("Mark as Delivered? This locks the order and can't be undone.")) return;
+                  onClick={async () => {
+                    if (s === "Delivered" && !(await askConfirm({ title: "Mark as Delivered?", message: "This locks the order and can't be undone.", confirmLabel: "Yes, delivered", danger: true }))) return;
                     void send({ action: "status", step: s }, `Status changed to ${s}.`);
                   }}
                 >

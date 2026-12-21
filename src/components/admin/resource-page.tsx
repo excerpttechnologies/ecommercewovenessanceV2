@@ -9,6 +9,7 @@ import { Drawer } from "@/components/ui/drawer";
 import { Input, Select } from "@/components/ui/input";
 import { SpecForm, type FieldSpec } from "./form";
 import { Column, PageHeader, Pager, Table } from "./table";
+import { askConfirm } from "@/store/confirm";
 
 export interface ResourcePageProps<T> {
   resource: string;
@@ -110,7 +111,7 @@ export function ResourcePage<T extends { _id: string }>({ resource, title, subti
             <SpecForm key={editing === "new" ? "new" : (editing as T)._id} mode={editing === "new" ? "create" : "edit"} fields={fields} initial={editing === "new" ? (defaults ?? {}) : editing} onSubmit={(v) => save.mutate(v)} busy={save.isPending} error={error} />
           )}
           {editing && editing !== "new" && canDelete && (!canDeleteItem || canDeleteItem(editing as T)) && (
-            <button onClick={() => confirm("Delete this item?") && remove.mutate((editing as T)._id)} className="mt-6 flex items-center gap-1 text-xs uppercase tracking-widest text-red-700"><Trash2 className="h-3.5 w-3.5" /> Delete</button>
+            <button onClick={async () => { if (await askConfirm({ title: "Delete this item?", confirmLabel: "Delete", danger: true })) remove.mutate((editing as T)._id); }} className="mt-6 flex items-center gap-1 text-xs uppercase tracking-widest text-red-700"><Trash2 className="h-3.5 w-3.5" /> Delete</button>
           )}
         </div>
       </Drawer>

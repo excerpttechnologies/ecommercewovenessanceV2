@@ -4,6 +4,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/hooks/api";
+import { askConfirm } from "@/store/confirm";
 
 type ReviewStatus = "pending" | "approved" | "rejected" | "all";
 
@@ -255,8 +256,8 @@ export default function ReviewsPage() {
 
                 <button
                   disabled={busy}
-                  onClick={() => {
-                    if (window.confirm("Permanently delete this review?")) {
+                  onClick={async () => {
+                    if (await askConfirm({ title: "Delete this review?", message: "It will be removed permanently.", confirmLabel: "Delete", danger: true })) {
                       deleteReview.mutate(review.id);
                     }
                   }}

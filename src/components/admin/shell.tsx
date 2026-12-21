@@ -7,6 +7,7 @@ import type { NavItem } from "@/lib/admin/nav";
 import { cn } from "@/lib/utils";
 import { Providers } from "@/components/providers";
 import { Badge } from "@/components/ui/badge";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 
 export function AdminShell({ nav, user, dataSource, children }: { nav: NavItem[]; user: { name: string; email: string; role: string }; dataSource: string; children: React.ReactNode }) {
   const pathname = usePathname();
@@ -57,6 +58,7 @@ export function AdminShell({ nav, user, dataSource, children }: { nav: NavItem[]
           <main className="flex-1 p-4 lg:p-8">{children}</main>
         </div>
       </div>
+      <ConfirmDialog />
     </Providers>
   );
 }

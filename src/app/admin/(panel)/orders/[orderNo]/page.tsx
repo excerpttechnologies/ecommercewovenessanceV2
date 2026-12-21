@@ -89,6 +89,7 @@ import { OrderSubtotal, IncludedGstNote } from "@/components/account/order-subto
 import { OrderItemImage } from "@/components/ui/order-item-image";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { IndiaPostBox } from "@/components/admin/india-post-box";
+import { askConfirm } from "@/store/confirm";
 
 type Detail = Order & {
   customer: Customer | null;
@@ -471,7 +472,7 @@ export default function OrderDetail() {
               {(o.stock?.status === "Failed" || o.stock?.status === "Reserved" || o.stock?.status === "Deducted") && (
                 <div className="flex flex-wrap gap-2">
                   {o.stock?.status === "Failed" && <button className={btn} disabled={busy} onClick={() => inv("process")}>Retry stock processing</button>}
-                  {o.stock?.status !== "Failed" && <button className={btn} disabled={busy} onClick={() => { if (confirm("Release the stock this order is holding?")) inv("restore"); }}>Release / restore stock</button>}
+                  {o.stock?.status !== "Failed" && <button className={btn} disabled={busy} onClick={async () => { if (await askConfirm({ title: "Release the stock?", message: "The stock this order is holding goes back to inventory.", confirmLabel: "Yes, release" })) inv("restore"); }}>Release / restore stock</button>}
                 </div>
               )}
             </div>
@@ -539,10 +540,10 @@ export default function OrderDetail() {
                   <button className={btn} disabled={busy} onClick={() => act("manifest", "Manifest generated")}>Generate manifest</button>
                   <button className={btn} disabled={busy} onClick={() => act("tracking", "Tracking refreshed", { refresh: true })}>Refresh tracking</button>
                   {!shipping?.returnOrderId && o.orderStatus !== "Cancelled" && (
-                    <button className={btn} disabled={busy} onClick={() => { if (confirm("Create a return shipment back to the warehouse?")) act("return", "Return shipment created"); }}>Create return</button>
+                    <button className={btn} disabled={busy} onClick={async () => { if (await askConfirm({ title: "Create a return shipment?", message: "Shiprocket will book a pickup to bring this parcel back to the warehouse.", confirmLabel: "Yes, create return" })) act("return", "Return shipment created"); }}>Create return</button>
                   )}
                   {o.orderStatus !== "Delivered" && o.orderStatus !== "Cancelled" && (
-                    <button className={btnDanger} disabled={busy} onClick={() => { if (confirm("Cancel this shipment in Shiprocket? This also cancels the order.")) act("cancel", "Shipment cancelled"); }}>Cancel shipment</button>
+                    <button className={btnDanger} disabled={busy} onClick={async () => { if (await askConfirm({ title: "Cancel this shipment?", message: "This cancels it in Shiprocket and also cancels the order.", confirmLabel: "Yes, cancel shipment", cancelLabel: "Keep it", danger: true })) act("cancel", "Shipment cancelled"); }}>Cancel shipment</button>
                   )}
                 </>
               )}
@@ -555,7 +556,7 @@ export default function OrderDetail() {
                 <button
                   className={`${btn} text-red-700`}
                   disabled={busy}
-                  onClick={() => { if (confirm("Cancel this order?")) run(`/api/v1/admin/orders/${orderNo}`, "PATCH", { status: "Cancelled" }, "Order cancelled"); }}
+                  onClick={async () => { if (await askConfirm({ title: "Cancel this order?", confirmLabel: "Yes, cancel order", cancelLabel: "Keep it", danger: true })) run(`/api/v1/admin/orders/${orderNo}`, "PATCH", { status: "Cancelled" }, "Order cancelled"); }}
                 >
                   Cancel order
                 </button>

@@ -5,6 +5,7 @@ import { api, ApiError } from "@/hooks/api";
 import { PageHeader, Pager, Table } from "@/components/admin/table";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { askConfirm } from "@/store/confirm";
 
 interface Log { _id: string; actorEmail: string; action: string; entity: string; entityId?: string; ip?: string; createdAt: string; before?: unknown; after?: unknown }
 interface AuditMeta { pages?: number; canDelete?: boolean }
@@ -46,7 +47,7 @@ export default function AuditPage() {
               disabled={remove.isPending}
               onClick={(event) => {
                 event.stopPropagation();
-                if (window.confirm("Delete this audit log entry? This cannot be undone.")) remove.mutate(l._id);
+                void askConfirm({ title: "Delete this log entry?", message: "This cannot be undone.", confirmLabel: "Delete", danger: true }).then((ok) => { if (ok) remove.mutate(l._id); });
               }}
             >
               Delete

@@ -11,6 +11,7 @@ import { Input, Select } from "@/components/ui/input";
 import { PageHeader, Pager, Table } from "@/components/admin/table";
 import { SpecForm, type FieldSpec } from "@/components/admin/form";
 import { api } from "@/hooks/api";
+import { askConfirm } from "@/store/confirm";
 
 interface StaffProfile {
   designation?: string;
@@ -159,7 +160,7 @@ export default function StaffDirectoryPage() {
             {canActOn(person) ? <>
               <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0 rounded-[6px] border border-line p-0 text-muted hover:bg-olive/5 hover:text-ink" title="Edit" onClick={() => { setActionError(null); setEditing(person); }} aria-label={`Edit ${person.name}`}><Pencil className="h-3.5 w-3.5" /></Button>
             </> : <span aria-hidden="true" className="invisible h-7 w-7 shrink-0" />}
-            {canDelete(person) ? <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0 rounded-[6px] border border-line p-0 text-red-700 hover:bg-red-50 hover:text-red-900" disabled={deactivate.isPending} title="Delete" onClick={() => { if (window.confirm(`Delete ${person.name}? This will deactivate the account.`)) deactivate.mutate(person._id); }} aria-label={`Delete ${person.name}`}><Trash2 className="h-3.5 w-3.5" /></Button> : <span aria-hidden="true" className="invisible h-7 w-7 shrink-0" />}
+            {canDelete(person) ? <Button type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0 rounded-[6px] border border-line p-0 text-red-700 hover:bg-red-50 hover:text-red-900" disabled={deactivate.isPending} title="Delete" onClick={async () => { if (await askConfirm({ title: `Delete ${person.name}?`, message: "This will deactivate the account.", confirmLabel: "Delete", danger: true })) deactivate.mutate(person._id); }} aria-label={`Delete ${person.name}`}><Trash2 className="h-3.5 w-3.5" /></Button> : <span aria-hidden="true" className="invisible h-7 w-7 shrink-0" />}
           </div> },
         ]}
       />
