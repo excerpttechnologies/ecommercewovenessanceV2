@@ -10,6 +10,7 @@ import { CartModel, CouponModel, WishlistModel } from "@/models/web/commerce.mod
 import { getBarcodeLabels, getMasterData, getSite } from "@/repositories";
 import { barcodeProductToProduct, isDecimalUnit, stockStatus } from "@/lib/erp-mapping";
 import { committedStockByBarcode } from "@/lib/inventory/order-inventory";
+import { commerceShippingFrom } from "@/lib/shipping-settings";
 import { maybeReleaseExpiredOnlineHolds } from "@/lib/order-payments";
 import type { Product } from "@/domain/types";
 
@@ -109,10 +110,7 @@ export async function loadCoupon(code?: string | null): Promise<CouponLike | nul
 export async function getCartView(token?: string | null): Promise<CartView> {
   const t = token ?? (await getCartToken());
   const settings = await getSite().settings();
-  const shipping = {
-    freeShippingAbove: settings.commerce?.freeShippingAbove ?? 4999,
-    shippingCharge: settings.commerce?.shippingCharge ?? 149,
-  };
+  const shipping = commerceShippingFrom(settings.commerce);
   if (!t) return { token: "", lines: [], unavailable: [], totals: computeTotals([], { shipping }) };
 
   const { cart } = await rawCart(t);

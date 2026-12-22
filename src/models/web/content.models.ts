@@ -1,5 +1,10 @@
 import { Schema, type Connection, type InferSchemaType } from "mongoose";
-import { SHIPPING_DEFAULTS } from "@/lib/shipping-settings";
+import {
+  DEFAULT_FREE_SHIPPING_ABOVE,
+  DEFAULT_SHIPPING_CHARGE,
+  SHIPPING_CHARGE_VERSION,
+  SHIPPING_DEFAULTS,
+} from "@/lib/shipping-settings";
 import { getModel } from "../_util";
 
 const ClassificationOptionSchema = new Schema(
@@ -54,8 +59,10 @@ export const SiteSettingsSchema = new Schema(
     },
     commerce: {
       lowStockThreshold: { type: Number, default: 3 },
-      freeShippingAbove: { type: Number, default: 4999 },
-      shippingCharge: { type: Number, default: 149 },
+      freeShippingAbove: { type: Number, default: DEFAULT_FREE_SHIPPING_ABOVE },
+      shippingCharge: { type: Number, default: DEFAULT_SHIPPING_CHARGE },
+      /** Tracks the default-charge migration so an admin-chosen value is never overwritten again. */
+      shippingChargeVersion: { type: Number, default: SHIPPING_CHARGE_VERSION },
       codEnabled: { type: Boolean, default: true },
       razorpayEnabled: { type: Boolean, default: true },
       /** Business days we take to pack an order (shown in the Shipping And Returns tab). */

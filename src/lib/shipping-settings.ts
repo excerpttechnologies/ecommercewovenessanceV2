@@ -41,6 +41,29 @@ export interface ShippingSettings {
   autoRequestPickup: boolean;
 }
 
+/** Central storefront shipping-charge defaults (INR). */
+export const DEFAULT_SHIPPING_CHARGE = 100;
+export const DEFAULT_FREE_SHIPPING_ABOVE = 4999;
+/** The old schema default; existing settings carrying it migrate to ₹100 once. */
+export const LEGACY_DEFAULT_SHIPPING_CHARGE = 149;
+/** Bump when the default charge changes so legacy stored values migrate once. */
+export const SHIPPING_CHARGE_VERSION = 2;
+
+export interface CommerceShipping {
+  shippingCharge: number;
+  freeShippingAbove: number;
+}
+
+/** Resolve the flat shipping charge and free-shipping threshold from site settings. */
+export function commerceShippingFrom(
+  commerce?: { shippingCharge?: unknown; freeShippingAbove?: unknown } | null,
+): CommerceShipping {
+  return {
+    shippingCharge: number(commerce?.shippingCharge, DEFAULT_SHIPPING_CHARGE),
+    freeShippingAbove: number(commerce?.freeShippingAbove, DEFAULT_FREE_SHIPPING_ABOVE),
+  };
+}
+
 export const SHIPPING_DEFAULTS: ShippingSettings = {
   enabled: true,
   fallbackToFlatRate: true,

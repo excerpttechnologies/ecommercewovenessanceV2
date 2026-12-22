@@ -1,6 +1,10 @@
 import { getSite } from "@/repositories";
 import { env } from "@/lib/env";
-import { normalizeShippingSettings, type ShippingSettings } from "@/lib/shipping-settings";
+import {
+  commerceShippingFrom,
+  normalizeShippingSettings,
+  type ShippingSettings,
+} from "@/lib/shipping-settings";
 import { ShiprocketError } from "./errors";
 import type { ShiprocketConfig } from "./types";
 
@@ -89,8 +93,7 @@ export async function getShippingContext(): Promise<ShippingContext> {
   return {
     shipping,
     commerce: {
-      shippingCharge: num(commerce.shippingCharge, 149, 0),
-      freeShippingAbove: num(commerce.freeShippingAbove, 4999, 0),
+      ...commerceShippingFrom(commerce),
       codEnabled: commerce.codEnabled !== false,
       serviceablePincodePrefixes: (commerce.serviceablePincodePrefixes ?? []).map(String).filter(Boolean),
     },

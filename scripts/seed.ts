@@ -31,6 +31,7 @@ import {
   productSlug,
 } from "@/lib/erp-mapping";
 import { getPath, roundTo, slugify } from "@/lib/utils";
+import { DEFAULT_FREE_SHIPPING_ABOVE, DEFAULT_SHIPPING_CHARGE } from "@/lib/shipping-settings";
 import { ProductModel } from "@/models/erp/product.model";
 import { CategoryModel } from "@/models/erp/category.model";
 import { StoreModel } from "@/models/erp/store.model";
@@ -367,7 +368,7 @@ async function main() {
     });
     const subTotal = lines.reduce((s, l: any) => s + l.amount, 0);
     const gstTotal = lines.reduce((s, l: any) => s + l.gst, 0);
-    const shippingCharge = subTotal > 4999 ? 0 : 149;
+    const shippingCharge = subTotal > DEFAULT_FREE_SHIPPING_ABOVE ? 0 : DEFAULT_SHIPPING_CHARGE;
     const status = pick(STATUSES);
     const ymd = createdAt.toISOString().slice(0, 10).replace(/-/g, "");
     return {

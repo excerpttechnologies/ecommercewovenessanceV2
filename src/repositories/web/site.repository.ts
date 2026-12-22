@@ -19,7 +19,13 @@ import {
 import { FILTER_KEYS, type FilterKey, type ProductListParams } from "@/domain/types";
 import { DEFAULT_MENU } from "@/lib/default-menu";
 import { isClassificationOptionDeleted } from "@/lib/admin/product-classification-options";
-import { normalizeShippingSettings } from "@/lib/shipping-settings";
+import {
+  DEFAULT_FREE_SHIPPING_ABOVE,
+  DEFAULT_SHIPPING_CHARGE,
+  LEGACY_DEFAULT_SHIPPING_CHARGE,
+  SHIPPING_CHARGE_VERSION,
+  normalizeShippingSettings,
+} from "@/lib/shipping-settings";
 
 export interface MenuNode {
   id: string;
@@ -47,9 +53,34 @@ export class SiteRepository {
     let doc = await M.findOne({ key: "default" }).lean();
     if (!doc) doc = (await M.create({ key: "default" })).toObject();
     const { _id, key: _key, ...rest } = doc as any;
+
+    // Old settings documents carry the legacy ₹149 schema default; migrate once to the
+    // centralized ₹100 default, then stop touching admin-chosen values.
+    const rawCommerce = rest.commerce ?? {};
+    const needsChargeMigration =
+      (rawCommerce.shippingChargeVersion ?? 0) < SHIPPING_CHARGE_VERSION &&
+      (rawCommerce.shippingCharge == null || Number(rawCommerce.shippingCharge) === LEGACY_DEFAULT_SHIPPING_CHARGE);
+    const migrationSet = needsChargeMigration
+      ? {
+          "commerce.shippingCharge": DEFAULT_SHIPPING_CHARGE,
+          "commerce.shippingChargeVersion": SHIPPING_CHARGE_VERSION,
+        }
+      : null;
+    if (migrationSet) await M.updateOne({ key: "default" }, { $set: migrationSet });
+
+    const commerce = {
+      ...rawCommerce,
+      freeShippingAbove: rawCommerce.freeShippingAbove ?? DEFAULT_FREE_SHIPPING_ABOVE,
+      shippingCharge: needsChargeMigration
+        ? DEFAULT_SHIPPING_CHARGE
+        : (rawCommerce.shippingCharge ?? DEFAULT_SHIPPING_CHARGE),
+      shippingChargeVersion: rawCommerce.shippingChargeVersion ?? SHIPPING_CHARGE_VERSION,
+    };
+
     return {
       id: String(_id),
       ...rest,
+      commerce,
       // Old settings documents have no `shipping` group; always expose safe defaults.
       shipping: normalizeShippingSettings(rest.shipping),
     };

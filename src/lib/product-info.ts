@@ -6,6 +6,11 @@
  * WhatsApp number or business policy is hardcoded here.
  */
 
+import {
+  DEFAULT_FREE_SHIPPING_ABOVE,
+  DEFAULT_SHIPPING_CHARGE,
+} from "@/lib/shipping-settings";
+
 /** The schema placeholder for `whatsappNumber`; treated as "not configured". */
 const PLACEHOLDER_WHATSAPP = "919999999999";
 
@@ -151,8 +156,8 @@ const contactLine = (email?: string) => (email ? `write to ${email}` : "contact 
 
 export function shippingReturnsFrom(settings?: ShippingReturnsSettingsInput | null): ShippingReturnsInfo {
   const commerce = settings?.commerce ?? {};
-  const freeAbove = number(commerce.freeShippingAbove, 4999);
-  const flatCharge = number(commerce.shippingCharge, 149);
+  const freeAbove = number(commerce.freeShippingAbove, DEFAULT_FREE_SHIPPING_ABOVE);
+  const flatCharge = number(commerce.shippingCharge, DEFAULT_SHIPPING_CHARGE);
   const codExtra = number(settings?.shipping?.codExtraCharge, 0);
   const processingDays = Math.max(1, Math.round(number(commerce.processingDays, 2)));
   const returnDays = Math.max(1, Math.round(number(commerce.returnWindowDays, 7)));
