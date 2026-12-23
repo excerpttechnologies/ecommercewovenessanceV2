@@ -137,18 +137,24 @@ function flatQuote(
 ): ShippingQuote {
   const prefixes = context.commerce.serviceablePincodePrefixes;
   const serviceable = prefixes.length === 0 || prefixes.some((prefix) => deliveryPincode.startsWith(prefix));
+  const indiaPostOnly = reason === "shiprocket_disabled";
+  const charge = r2(context.commerce.shippingCharge);
   return {
     serviceable,
     provider: "flat",
-    fallback: true,
-    reason: serviceable ? reason : "pincode_not_serviceable",
+    fallback: !indiaPostOnly,
+    reason: serviceable ? (indiaPostOnly ? "india_post" : reason) : "pincode_not_serviceable",
     pickupPincode: context.config?.pickupPincode || undefined,
     deliveryPincode,
     codAvailable: serviceable && context.commerce.codEnabled,
-    shippingCharge: r2(context.commerce.shippingCharge),
-    baseShippingCharge: r2(context.commerce.shippingCharge),
+    shippingCharge: charge,
+    baseShippingCharge: charge,
     currency: "INR",
     couriers: [],
+    selectedCourier:
+      indiaPostOnly && serviceable
+        ? { id: "india_post", name: "India Post", rate: charge, cod: context.commerce.codEnabled }
+        : undefined,
     package: pkg,
     quotedAt: new Date().toISOString(),
   };
@@ -177,10 +183,6 @@ export async function quoteShipping(
 
   const fallbackAllowed = context.shipping.fallbackToFlatRate;
   if (!context.shipping.enabled) {
-    console.warn(
-      `[shiprocket] operation=shiprocket_fallback reason=shiprocket_disabled ` +
-        `delivery=${input.deliveryPincode} fallbackToFlatRate=${fallbackAllowed}`,
-    );
     return flatQuote(context, input.deliveryPincode, pkg, "shiprocket_disabled");
   }
   if (!context.config || !canQueryServiceability(context.config)) {

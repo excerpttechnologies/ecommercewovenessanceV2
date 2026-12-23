@@ -1,8 +1,15 @@
 /**
- * Shipping settings shared by the storefront, checkout and the Shiprocket
- * integration. Kept dependency-free so it can be unit-tested and imported by
- * both the web settings schema and server-only Shiprocket code.
+ * Shipping settings shared by the storefront, checkout and fulfilment.
+ * At present Shiprocket is disabled so only India Post (post office) is used
+ * across checkout, pincode checks, and admin fulfilment.
+ * Set `SHIPROCKET_ENABLED=true` on the server to re-enable Shiprocket later.
  */
+export function isShiprocketActive(): boolean {
+  return (
+    (process.env.SHIPROCKET_ENABLED ?? "").trim().toLowerCase() === "true" ||
+    (process.env.NEXT_PUBLIC_SHIPROCKET_ENABLED ?? "").trim().toLowerCase() === "true"
+  );
+}
 
 export interface ShippingSettings {
   /** Try live Shiprocket serviceability/rates. When false, the storefront uses the flat fallback rate. */
@@ -65,7 +72,7 @@ export function commerceShippingFrom(
 }
 
 export const SHIPPING_DEFAULTS: ShippingSettings = {
-  enabled: true,
+  enabled: false,
   fallbackToFlatRate: true,
   pickupLocation: "",
   pickupName: "Woven Essence",
@@ -91,9 +98,9 @@ export const SHIPPING_DEFAULTS: ShippingSettings = {
   rateMarkupPercent: 0,
   codExtraCharge: 0,
   trackingCacheMinutes: 10,
-  autoCreateShipments: true,
-  autoAssignAwb: true,
-  autoRequestPickup: true,
+  autoCreateShipments: false,
+  autoAssignAwb: false,
+  autoRequestPickup: false,
 };
 
 const number = (value: unknown, fallback: number, min = 0): number => {

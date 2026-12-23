@@ -1,11 +1,13 @@
 "use client";
 import { useState } from "react";
 import { api } from "@/hooks/api";
+import { isShiprocketActive } from "@/lib/shipping-settings";
 
 /** NEW: "Ship via Shiprocket" button for the admin order page. */
 export function ShipNowButton({ orderNo, onDone }: { orderNo: string; onDone?: () => void }) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  if (!isShiprocketActive()) return null;
 
   async function ship() {
     setBusy(true);

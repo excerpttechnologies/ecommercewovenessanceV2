@@ -143,9 +143,8 @@ const NOT_SERVICEABLE_REASONS: Record<string, string> = {
 };
 
 /**
- * Delivery checker backed by real Shiprocket serviceability. It never shows a
- * fake success: when Shiprocket is unavailable the server returns
- * `fallback: true` (or `serviceable: false`) and that is what we render.
+ * Delivery checker for a pincode. When live courier quotes are off, it
+ * displays the configured India Post flat shipping charge and pincode rules.
  */
 export function PincodeCheck({
   sku,
@@ -257,7 +256,7 @@ export function PincodeCheck({
           {quote.serviceable ? (
             <p className="flex items-center gap-1.5 font-semibold text-emerald-700">
               <CheckCircle2 className="h-4 w-4" />
-              {quote.provider === "shiprocket"
+              {quote.provider === "shiprocket" || quote.courier?.name
                 ? "Deliverable"
                 : "Deliverable (flat rate)"}
               {quote.etaDays

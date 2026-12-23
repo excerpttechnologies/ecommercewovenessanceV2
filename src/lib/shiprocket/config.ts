@@ -2,6 +2,7 @@ import { getSite } from "@/repositories";
 import { env } from "@/lib/env";
 import {
   commerceShippingFrom,
+  isShiprocketActive,
   normalizeShippingSettings,
   type ShippingSettings,
 } from "@/lib/shipping-settings";
@@ -29,6 +30,7 @@ const num = (value: unknown, fallback: number, min = 0) => {
 const text = (value: unknown, fallback = "") => (typeof value === "string" ? value.trim() : fallback);
 
 export function shiprocketEnvConfigured(): boolean {
+  if (!isShiprocketActive()) return false;
   return Boolean(
     process.env.SHIPROCKET_EMAIL?.trim() &&
       process.env.SHIPROCKET_PASSWORD?.trim() &&
@@ -37,6 +39,7 @@ export function shiprocketEnvConfigured(): boolean {
 }
 
 function buildConfig(shipping: ShippingSettings): ShiprocketConfig | null {
+  if (!isShiprocketActive()) return null;
   const email = process.env.SHIPROCKET_EMAIL?.trim() ?? "";
   const password = process.env.SHIPROCKET_PASSWORD?.trim() ?? "";
   const pickupLocation = shipping.pickupLocation || process.env.SHIPROCKET_PICKUP_LOCATION?.trim() || "";
@@ -83,7 +86,17 @@ function buildConfig(shipping: ShippingSettings): ShiprocketConfig | null {
 /** Load site settings + environment once per request. */
 export async function getShippingContext(): Promise<ShippingContext> {
   const settings = await getSite().settings();
+  const active = isShiprocketActive();
   const shipping = normalizeShippingSettings(settings.shipping as Partial<ShippingSettings> | undefined);
+  const effectiveShipping: ShippingSettings = active
+    ? shipping
+    : {
+        ...shipping,
+        enabled: false,
+        autoCreateShipments: false,
+        autoAssignAwb: false,
+        autoRequestPickup: false,
+      };
   const commerce = (settings.commerce ?? {}) as {
     shippingCharge?: number;
     freeShippingAbove?: number;
@@ -91,13 +104,13 @@ export async function getShippingContext(): Promise<ShippingContext> {
     serviceablePincodePrefixes?: string[] | null;
   };
   return {
-    shipping,
+    shipping: effectiveShipping,
     commerce: {
       ...commerceShippingFrom(commerce),
       codEnabled: commerce.codEnabled !== false,
       serviceablePincodePrefixes: (commerce.serviceablePincodePrefixes ?? []).map(String).filter(Boolean),
     },
-    config: buildConfig(shipping),
+    config: buildConfig(effectiveShipping),
   };
 }
 

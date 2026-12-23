@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { fail, handler, ok } from "@/lib/api/response";
 import { getCustomerSession } from "@/lib/auth";
 import { getOrders } from "@/repositories";
+import { isShiprocketActive } from "@/lib/shipping-settings";
 import { applyTrackingToOrder, getTracking, getShippingContext } from "@/lib/shiprocket";
 import { safeError } from "@/lib/shiprocket";
 
@@ -28,7 +29,10 @@ export const GET = handler(async (req: NextRequest, ctx: { params: Promise<{ ord
     return ok({
       available: false,
       status: order.shipping?.status ?? "not_created",
-      message: order.shipping?.status === "failed" ? "Shipment could not be created. Our team is on it." : "Tracking will appear once your order is handed to the courier.",
+      message:
+        order.shipping?.status === "failed"
+          ? "Shipment could not be created. Our team is on it."
+          : "Tracking will appear once your order is posted via India Post.",
       shipping: order.shipping,
     });
   }
@@ -48,6 +52,31 @@ export const GET = handler(async (req: NextRequest, ctx: { params: Promise<{ ord
           events: [],
           updatedAt: order.shipping?.updatedAt ?? manual.at ?? new Date().toISOString(),
         },
+      },
+      { cache: "no-store" },
+    );
+  }
+
+  if (!isShiprocketActive()) {
+    return ok(
+      {
+        available: Boolean(awb),
+        tracking: awb
+          ? {
+              awb,
+              courierName: order.shipping?.courierName ?? order.courierName,
+              status: order.shipping?.status ?? "awb_assigned",
+              estimatedDelivery: order.shipping?.estimatedDelivery,
+              trackingUrl: order.shipping?.trackingUrl,
+              events: order.shipping?.trackingEvents ?? [],
+              updatedAt: order.shipping?.updatedAt ?? new Date().toISOString(),
+            }
+          : undefined,
+        status: order.shipping?.status ?? "not_created",
+        trackingUrl: order.shipping?.trackingUrl,
+        trackingEvents: order.shipping?.trackingEvents ?? [],
+        etaDays: order.shipping?.etaDays,
+        estimatedDelivery: order.shipping?.estimatedDelivery,
       },
       { cache: "no-store" },
     );

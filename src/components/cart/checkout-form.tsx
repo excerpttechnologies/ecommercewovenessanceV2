@@ -868,7 +868,7 @@ export function CheckoutForm({ customer, razorpayEnabled, razorpayConfigured }: 
               ) : (
                 <>
                   <span className="block font-semibold text-ink">
-                    {quote.selectedCourier?.name ?? (quote.provider === "shiprocket" ? "Courier" : "Standard delivery")}
+                    {quote.selectedCourier?.name ?? (quote.provider === "shiprocket" ? "Courier" : "India Post")}
                     {quote.etaDays ? ` · ${quote.etaDays} day${quote.etaDays === 1 ? "" : "s"}` : quote.estimatedDelivery ? ` · ${quote.estimatedDelivery}` : ""}
                   </span>
                   <span className="block">

@@ -9,6 +9,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import type { ErpSettingsSnapshot } from "@/lib/admin/erp-settings";
+import { isShiprocketActive } from "@/lib/shipping-settings";
+
+const SHIPROCKET_ACTIVE = isShiprocketActive();
 
 const TABS: { key: string; label: string; fields: FieldSpec[] }[] = [
   {
@@ -59,38 +62,51 @@ const TABS: { key: string; label: string; fields: FieldSpec[] }[] = [
     ],
   },
   {
-    key: "shipping", label: "Shipping & Shiprocket",
-    fields: [
-      { name: "shipping.enabled", label: "Use live Shiprocket rates", type: "boolean", hint: "Turn off to always use the flat shipping charge above." },
-      { name: "shipping.fallbackToFlatRate", label: "Fall back to flat rate", type: "boolean", hint: "Used only when Shiprocket is not configured or temporarily unavailable." },
-      { name: "shipping.pickupLocation", label: "Shiprocket pickup location", type: "text", hint: "Must exactly match the pickup location nickname in Shiprocket." },
-      { name: "shipping.pickupPincode", label: "Pickup pincode", type: "text", placeholder: "560001" },
-      { name: "shipping.pickupName", label: "Pickup contact name", type: "text" },
-      { name: "shipping.pickupPhone", label: "Pickup phone", type: "text" },
-      { name: "shipping.pickupEmail", label: "Pickup email", type: "text" },
-      { name: "shipping.pickupAddress", label: "Pickup address", type: "textarea" },
-      { name: "shipping.pickupAddress2", label: "Pickup address line 2", type: "text" },
-      { name: "shipping.pickupCity", label: "Pickup city", type: "text" },
-      { name: "shipping.pickupState", label: "Pickup state", type: "text" },
-      { name: "shipping.returnName", label: "Return contact name", type: "text" },
-      { name: "shipping.returnPhone", label: "Return phone", type: "text" },
-      { name: "shipping.returnEmail", label: "Return email", type: "text" },
-      { name: "shipping.returnAddress", label: "Return address", type: "textarea" },
-      { name: "shipping.returnAddress2", label: "Return address line 2", type: "text" },
-      { name: "shipping.returnCity", label: "Return city", type: "text" },
-      { name: "shipping.returnState", label: "Return state", type: "text" },
-      { name: "shipping.returnPincode", label: "Return pincode", type: "text", placeholder: "560001" },
-      { name: "shipping.defaultWeightKg", label: "Default package weight (kg)", type: "number" },
-      { name: "shipping.defaultLengthCm", label: "Default box length (cm)", type: "number" },
-      { name: "shipping.defaultBreadthCm", label: "Default box breadth (cm)", type: "number" },
-      { name: "shipping.defaultHeightCm", label: "Default box height (cm)", type: "number" },
-      { name: "shipping.rateMarkupPercent", label: "Rate markup %", type: "number", hint: "Added to the live courier rate before it is shown and charged." },
-      { name: "shipping.codExtraCharge", label: "COD extra charge ₹", type: "number" },
-      { name: "shipping.trackingCacheMinutes", label: "Tracking cache (minutes)", type: "number" },
-      { name: "shipping.autoCreateShipments", label: "Auto-create shipments", type: "boolean", hint: "After a paid prepaid order or an accepted COD order." },
-      { name: "shipping.autoAssignAwb", label: "Auto-assign AWB", type: "boolean" },
-      { name: "shipping.autoRequestPickup", label: "Auto-request pickup", type: "boolean" },
-    ],
+    key: "shipping", label: SHIPROCKET_ACTIVE ? "Shipping & Shiprocket" : "Shipping (India Post)",
+    fields: SHIPROCKET_ACTIVE
+      ? [
+          { name: "shipping.enabled", label: "Use live Shiprocket rates", type: "boolean", hint: "Turn off to always use the flat shipping charge above." },
+          { name: "shipping.fallbackToFlatRate", label: "Fall back to flat rate", type: "boolean", hint: "Used only when Shiprocket is not configured or temporarily unavailable." },
+          { name: "shipping.pickupLocation", label: "Shiprocket pickup location", type: "text", hint: "Must exactly match the pickup location nickname in Shiprocket." },
+          { name: "shipping.pickupPincode", label: "Pickup pincode", type: "text", placeholder: "560001" },
+          { name: "shipping.pickupName", label: "Pickup contact name", type: "text" },
+          { name: "shipping.pickupPhone", label: "Pickup phone", type: "text" },
+          { name: "shipping.pickupEmail", label: "Pickup email", type: "text" },
+          { name: "shipping.pickupAddress", label: "Pickup address", type: "textarea" },
+          { name: "shipping.pickupAddress2", label: "Pickup address line 2", type: "text" },
+          { name: "shipping.pickupCity", label: "Pickup city", type: "text" },
+          { name: "shipping.pickupState", label: "Pickup state", type: "text" },
+          { name: "shipping.returnName", label: "Return contact name", type: "text" },
+          { name: "shipping.returnPhone", label: "Return phone", type: "text" },
+          { name: "shipping.returnEmail", label: "Return email", type: "text" },
+          { name: "shipping.returnAddress", label: "Return address", type: "textarea" },
+          { name: "shipping.returnAddress2", label: "Return address line 2", type: "text" },
+          { name: "shipping.returnCity", label: "Return city", type: "text" },
+          { name: "shipping.returnState", label: "Return state", type: "text" },
+          { name: "shipping.returnPincode", label: "Return pincode", type: "text", placeholder: "560001" },
+          { name: "shipping.defaultWeightKg", label: "Default package weight (kg)", type: "number" },
+          { name: "shipping.defaultLengthCm", label: "Default box length (cm)", type: "number" },
+          { name: "shipping.defaultBreadthCm", label: "Default box breadth (cm)", type: "number" },
+          { name: "shipping.defaultHeightCm", label: "Default box height (cm)", type: "number" },
+          { name: "shipping.rateMarkupPercent", label: "Rate markup %", type: "number", hint: "Added to the live courier rate before it is shown and charged." },
+          { name: "shipping.codExtraCharge", label: "COD extra charge ₹", type: "number" },
+          { name: "shipping.trackingCacheMinutes", label: "Tracking cache (minutes)", type: "number" },
+          { name: "shipping.autoCreateShipments", label: "Auto-create shipments", type: "boolean", hint: "After a paid prepaid order or an accepted COD order." },
+          { name: "shipping.autoAssignAwb", label: "Auto-assign AWB", type: "boolean" },
+          { name: "shipping.autoRequestPickup", label: "Auto-request pickup", type: "boolean" },
+        ]
+      : [
+          { name: "shipping.pickupName", label: "Sender / store name", type: "text" },
+          { name: "shipping.pickupPincode", label: "Dispatch pincode", type: "text", placeholder: "560011" },
+          { name: "shipping.pickupPhone", label: "Dispatch phone", type: "text" },
+          { name: "shipping.pickupAddress", label: "Dispatch address", type: "textarea" },
+          { name: "shipping.pickupCity", label: "Dispatch city", type: "text" },
+          { name: "shipping.pickupState", label: "Dispatch state", type: "text" },
+          { name: "shipping.defaultWeightKg", label: "Default parcel weight (kg)", type: "number" },
+          { name: "shipping.defaultLengthCm", label: "Default box length (cm)", type: "number" },
+          { name: "shipping.defaultBreadthCm", label: "Default box breadth (cm)", type: "number" },
+          { name: "shipping.defaultHeightCm", label: "Default box height (cm)", type: "number" },
+        ],
   },
   {
     key: "seo", label: "SEO & trust",
@@ -147,7 +163,14 @@ export default function SettingsPage() {
         {tab === "whatsapp" ? (
           <WhatsAppPanel data={data.whatsapp} onRefresh={() => qc.invalidateQueries({ queryKey: ["admin", "settings"] })} />
         ) : (
-          <SpecForm key={tab + JSON.stringify(data.updatedAt)} mode="edit" fields={fields} initial={data} onSubmit={(v) => save.mutate(v)} busy={save.isPending} error={null} />
+          <>
+            {tab === "shipping" && !SHIPROCKET_ACTIVE && (
+              <p className="mb-4 rounded-sm border border-line bg-ivory px-3 py-2 text-xs text-ink/80">
+                India Post shipping is active everywhere (Shiprocket is currently disabled). Manage flat shipping charges and serviceable pincodes under the <b>Commerce</b> tab.
+              </p>
+            )}
+            <SpecForm key={tab + JSON.stringify(data.updatedAt)} mode="edit" fields={fields} initial={data} onSubmit={(v) => save.mutate(v)} busy={save.isPending} error={null} />
+          </>
         )}
         {msg && <p className="mt-3 text-xs text-olive">{msg}</p>}
       </div>

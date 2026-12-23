@@ -1,6 +1,7 @@
 import { getWebConnection } from "@/lib/db";
 import { OrderModel } from "@/models/erp/order.model";
 import type { AnyDoc } from "@/models/_util";
+import { isShiprocketActive } from "@/lib/shipping-settings";
 import { getShippingContext, type ShippingContext } from "./config";
 import { computePackage } from "./package";
 import { packageDefaultsFromConfig, resolvePackageItems } from "./package-server";
@@ -69,8 +70,11 @@ export async function createShipmentForOrder(
   orderNo: string,
   options: AutoShipmentOptions = {},
 ): Promise<ShipmentResult> {
-  const context = await getShippingContext();
   const empty: ShipmentResult = { alreadyExisted: false, skipped: true, pickupRequested: false, warnings: [] };
+  if (!isShiprocketActive()) {
+    return { ...empty, reason: "shiprocket_disabled" };
+  }
+  const context = await getShippingContext();
 
   if (!context.config) {
     return { ...empty, reason: "shiprocket_not_configured" };
@@ -228,6 +232,7 @@ export async function scheduleShipment(orderNo: string, options: AutoShipmentOpt
 
 /** Settings gate used by the payment lifecycle. */
 export async function autoShipmentsEnabled(): Promise<boolean> {
+  if (!isShiprocketActive()) return false;
   const context = await getShippingContext();
   return Boolean(context.config) && context.shipping.enabled && context.shipping.autoCreateShipments;
 }

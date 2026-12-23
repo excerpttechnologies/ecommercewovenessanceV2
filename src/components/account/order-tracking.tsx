@@ -148,7 +148,7 @@ export function OrderTracking({
       {loading && <p className="mt-2 text-xs text-muted">Loading tracking…</p>}
       {error && <p role="alert" className="mt-2 text-xs text-red-700">{error}</p>}
       {!loading && !error && !tracking?.awb && (
-        <p className="mt-2 text-xs text-muted">{data?.message ?? "Tracking will appear once your order is handed to the courier."}</p>
+        <p className="mt-2 text-xs text-muted">{data?.message ?? "Tracking will appear once your order is posted via India Post."}</p>
       )}
 
       {tracking?.awb && (

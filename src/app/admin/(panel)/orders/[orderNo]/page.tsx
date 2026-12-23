@@ -82,6 +82,7 @@ import type { Customer, Order } from "@/domain/types";
 import { api } from "@/hooks/api";
 import { formatINR } from "@/lib/utils";
 import { SHIPPING_STATUS_LABELS } from "@/lib/order-shipping";
+import { isShiprocketActive } from "@/lib/shipping-settings";
 import type { OrderSummary } from "@/lib/order-summary";
 import { PageHeader } from "@/components/admin/table";
 import { OrderTimeline, orderTone } from "@/components/account/order-status";
@@ -285,9 +286,10 @@ export default function OrderDetail() {
   const shipmentId = shipping?.shiprocketShipmentId ?? o.shiprocketShipmentId;
   const awbNo = shipping?.awbNo ?? o.awbNo;
   const courierName = shipping?.courierName ?? o.courierName;
-  // [INDIA POST] Posted by hand: Shiprocket buttons are hidden so no second courier is booked.
+  const shiprocketActive = isShiprocketActive();
+  // [INDIA POST] Posted by hand: Shiprocket buttons are hidden when disabled or on India Post orders.
   const indiaPost = shipping?.provider === "india_post";
-  const canShip = !indiaPost && o.isWebsite && !shipmentId && ["Placed", "Confirmed", "Packed"].includes(o.orderStatus) && !["Cancelled", "Returned"].includes(o.orderStatus);
+  const canShip = shiprocketActive && !indiaPost && o.isWebsite && !shipmentId && ["Placed", "Confirmed", "Packed"].includes(o.orderStatus) && !["Cancelled", "Returned"].includes(o.orderStatus);
   const statusButtons = (o.allowedTransitions ?? []).filter((s) => s !== "Cancelled");
   const canCancel = (o.allowedTransitions ?? []).includes("Cancelled");
   const act = (action: string, okText: string, extra: Record<string, unknown> = {}) =>
@@ -488,9 +490,14 @@ export default function OrderDetail() {
                 </Badge>
               </div>
               <dl className="space-y-1 text-xs text-ink/80">
-                {courierName && <div className="flex justify-between gap-3"><dt className="text-muted">Courier</dt><dd className="text-right font-medium">{courierName}</dd></div>}
-                {awbNo && <div className="flex justify-between gap-3"><dt className="text-muted">AWB</dt><dd className="text-right font-mono">{awbNo}</dd></div>}
-                {shipmentId && <div className="flex justify-between gap-3"><dt className="text-muted">Shipment ID</dt><dd className="text-right font-mono">{shipmentId}</dd></div>}
+                {(courierName || (!shiprocketActive && !indiaPost && !awbNo)) && (
+                  <div className="flex justify-between gap-3">
+                    <dt className="text-muted">Courier</dt>
+                    <dd className="text-right font-medium">{courierName || "India Post"}</dd>
+                  </div>
+                )}
+                {awbNo && <div className="flex justify-between gap-3"><dt className="text-muted">Tracking / AWB</dt><dd className="text-right font-mono">{awbNo}</dd></div>}
+                {shiprocketActive && shipmentId && <div className="flex justify-between gap-3"><dt className="text-muted">Shipment ID</dt><dd className="text-right font-mono">{shipmentId}</dd></div>}
                 {shipping?.etaDays ? <div className="flex justify-between gap-3"><dt className="text-muted">ETA</dt><dd className="text-right">{shipping.etaDays} days</dd></div> : null}
                 {shipping?.package && <div className="flex justify-between gap-3"><dt className="text-muted">Package</dt><dd className="text-right">{shipping.package.weight} kg · {shipping.package.length}×{shipping.package.breadth}×{shipping.package.height} cm</dd></div>}
                 {shipping?.quotedCharge != null && <div className="flex justify-between gap-3"><dt className="text-muted">Charged</dt><dd className="text-right">{formatINR(shipping.quotedCharge)}</dd></div>}
@@ -528,11 +535,13 @@ export default function OrderDetail() {
                   {busy ? "Please wait…" : "Create shipment"}
                 </button>
               )}
-              {indiaPost && <p className="text-xs text-muted">Shipped by India Post. Shiprocket actions are off for this order; update the parcel in the India Post box.</p>}
-              {!indiaPost && !!shipmentId && !awbNo && (
+              {(indiaPost || !shiprocketActive) && (
+                <p className="text-xs text-muted">Use the Shipping · India Post box above to add tracking or update delivery status.</p>
+              )}
+              {shiprocketActive && !indiaPost && !!shipmentId && !awbNo && (
                 <button className={btnMain} disabled={busy} onClick={() => act("awb", "AWB assigned")}>Assign courier & AWB</button>
               )}
-              {!indiaPost && !!shipmentId && (
+              {shiprocketActive && !indiaPost && !!shipmentId && (
                 <>
                   <button className={btn} disabled={busy} onClick={() => act("couriers", "Couriers loaded")}>Fetch couriers</button>
                   {awbNo && <button className={btn} disabled={busy} onClick={() => act("pickup", "Pickup scheduled")}>Schedule pickup</button>}

@@ -3,6 +3,7 @@ import { fail, handler, ok } from "@/lib/api/response";
 import { requireAdmin } from "@/lib/auth";
 import { getWebConnection } from "@/lib/db";
 import { mapOrder } from "@/lib/erp-mapping";
+import { isShiprocketActive } from "@/lib/shipping-settings";
 import {
   applyTrackingToOrder,
   assignAwb,
@@ -79,18 +80,6 @@ export const POST = handler(async (req: NextRequest, ctx: Ctx) => {
       },
     );
 
-  if (action === "create") {
-    const result: ShipmentResult = await createShipmentForOrder(orderNo, {
-      trigger: "admin",
-      courierId: body.courierId,
-      throwOnError: true,
-    });
-    if (result.skipped) return fail("NOT_SHIPPABLE", `Shipment not created: ${result.reason ?? "not eligible"}.`, 409);
-    return ok({ ...result });
-  }
-
-  // WhatsApp payment confirmation retry. Idempotent: a SENT order is never
-  // resent, even when an admin clicks the button twice.
   if (action === "whatsapp") {
     if (order.paymentStatus !== "Paid") {
       return fail("ORDER_NOT_PAID", "Only paid orders can receive the WhatsApp payment confirmation.", 409);
@@ -107,6 +96,20 @@ export const POST = handler(async (req: NextRequest, ctx: Ctx) => {
       return fail("WHATSAPP_SKIPPED", "The order is not ready for a WhatsApp notification.", 409);
     }
     return ok({ whatsapp: result });
+  }
+
+  if (!isShiprocketActive()) {
+    return fail("SHIPROCKET_DISABLED", "Shiprocket is currently disabled. Use India Post shipping instead.", 409);
+  }
+
+  if (action === "create") {
+    const result: ShipmentResult = await createShipmentForOrder(orderNo, {
+      trigger: "admin",
+      courierId: body.courierId,
+      throwOnError: true,
+    });
+    if (result.skipped) return fail("NOT_SHIPPABLE", `Shipment not created: ${result.reason ?? "not eligible"}.`, 409);
+    return ok({ ...result });
   }
 
   // Everything else needs Shiprocket and an existing shipment.

@@ -16,6 +16,7 @@ import { OrderItemImage } from "@/components/ui/order-item-image";
 import { parseOrderSort, type OrderSortKey } from "@/lib/order-sort";
 import { orderUrlSlug } from "@/lib/order-ref";
 import type { OrderSummary } from "@/lib/order-summary";
+import { isShiprocketActive } from "@/lib/shipping-settings";
 import { IndiaPostBox } from "@/components/admin/india-post-box";
 
 type OrderDetail = Order & { customer: Customer | null; staffLinks?: Record<string, string>; summary?: OrderSummary; isWebsite?: boolean };
@@ -43,20 +44,29 @@ const STOCK_TONE: Record<string, BadgeTone> = {
   Failed: "red",
 };
 
-const SHIPPING_FILTERS = [
-  { value: "india_post", label: "India Post (manual)" },
-  { value: "not_created", label: "Not shipped" },
-  { value: "created", label: "Shipment created" },
-  { value: "awb_assigned", label: "AWB assigned" },
-  { value: "pickup_scheduled", label: "Pickup scheduled" },
-  { value: "in_transit", label: "In transit" },
-  { value: "out_for_delivery", label: "Out for delivery" },
-  { value: "delivered", label: "Delivered" },
-  { value: "undelivered", label: "NDR / undelivered" },
-  { value: "rto_initiated", label: "RTO" },
-  { value: "returned", label: "Returned" },
-  { value: "failed", label: "Shipment failed" },
-];
+const SHIPPING_FILTERS = isShiprocketActive()
+  ? [
+      { value: "india_post", label: "India Post (manual)" },
+      { value: "not_created", label: "Not shipped" },
+      { value: "created", label: "Shipment created" },
+      { value: "awb_assigned", label: "AWB assigned" },
+      { value: "pickup_scheduled", label: "Pickup scheduled" },
+      { value: "in_transit", label: "In transit" },
+      { value: "out_for_delivery", label: "Out for delivery" },
+      { value: "delivered", label: "Delivered" },
+      { value: "undelivered", label: "NDR / undelivered" },
+      { value: "rto_initiated", label: "RTO" },
+      { value: "returned", label: "Returned" },
+      { value: "failed", label: "Shipment failed" },
+    ]
+  : [
+      { value: "india_post", label: "India Post" },
+      { value: "not_created", label: "Not shipped" },
+      { value: "in_transit", label: "In transit" },
+      { value: "out_for_delivery", label: "Out for delivery" },
+      { value: "delivered", label: "Delivered" },
+      { value: "returned", label: "Returned" },
+    ];
 
 export default function OrdersPage() {
   return <Suspense><OrdersInner /></Suspense>;
