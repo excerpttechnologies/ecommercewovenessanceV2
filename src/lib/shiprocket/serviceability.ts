@@ -1,5 +1,6 @@
 import type { ShippingContext } from "./config";
 import { canQueryServiceability } from "./config";
+import { indiaPostShippingZone } from "@/lib/shipping-settings";
 import { shiprocketRequest } from "./client";
 import { ShiprocketError, safeError } from "./errors";
 import type { CourierOption, PackageDimensions, ShippingQuote } from "./types";
@@ -138,7 +139,8 @@ function flatQuote(
   const prefixes = context.commerce.serviceablePincodePrefixes;
   const serviceable = prefixes.length === 0 || prefixes.some((prefix) => deliveryPincode.startsWith(prefix));
   const indiaPostOnly = reason === "shiprocket_disabled";
-  const charge = r2(context.commerce.shippingCharge);
+  const zone = indiaPostShippingZone(deliveryPincode);
+  const charge = indiaPostOnly ? zone.charge : r2(context.commerce.shippingCharge);
   return {
     serviceable,
     provider: "flat",
@@ -153,7 +155,7 @@ function flatQuote(
     couriers: [],
     selectedCourier:
       indiaPostOnly && serviceable
-        ? { id: "india_post", name: "India Post", rate: charge, cod: context.commerce.codEnabled }
+        ? { id: "india_post", name: zone.label, rate: charge, cod: context.commerce.codEnabled }
         : undefined,
     package: pkg,
     quotedAt: new Date().toISOString(),

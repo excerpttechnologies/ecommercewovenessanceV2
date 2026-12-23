@@ -1,7 +1,7 @@
 import { pdf417Barcode } from "@/lib/barcode/pdf417";
 import { Barcode } from "@/components/ui/barcode";
 
-const MUTED = "#6b6672";
+const BLACK = "#000000";
 
 const compact = (payload: Record<string, unknown>) =>
   JSON.stringify(payload, (_key, value) => (value === null || value === "" ? undefined : value));
@@ -17,8 +17,8 @@ export function InvoiceBarcodeBlock({ payload, reference }: { payload: Record<st
   const barcode = pdf417Barcode(compact(payload));
 
   return (
-    <div style={{ marginTop: "12px", textAlign: "center" }}>
-      <p style={{ margin: 0, fontSize: "9px", letterSpacing: "0.12em", textTransform: "uppercase", color: MUTED }}>
+    <div style={{ marginTop: "8px", textAlign: "center", breakInside: "avoid", pageBreakInside: "avoid" }}>
+      <p style={{ margin: 0, fontSize: "9px", letterSpacing: "0.12em", textTransform: "uppercase", color: BLACK, fontWeight: 700 }}>
         Thank you for shopping with us
       </p>
       <div style={{ marginTop: "5px", display: "flex", justifyContent: "center" }}>

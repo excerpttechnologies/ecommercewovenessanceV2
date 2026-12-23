@@ -21,7 +21,7 @@ describe("India Post shipping", () => {
     expect(isValidTrackingNo("ABC123")).toBe(false);
   });
 
-  it("disables Shiprocket by default and quotes India Post flat shipping", async () => {
+  it("disables Shiprocket by default and quotes India Post slabs by pincode", async () => {
     expect(isShiprocketActive()).toBe(false);
     const context: ShippingContext = {
       shipping: normalizeShippingSettings(),
@@ -31,15 +31,31 @@ describe("India Post shipping", () => {
     expect(context.shipping.enabled).toBe(false);
     expect(context.shipping.autoCreateShipments).toBe(false);
 
-    const quote = await quoteShipping(context, {
+    const blr = await quoteShipping(context, {
+      deliveryPincode: "560011",
+      package: { weight: 0.7, length: 30, breadth: 25, height: 5 },
+      paymentMode: "PREPAID",
+    });
+    expect(blr.serviceable).toBe(true);
+    expect(blr.fallback).toBe(false);
+    expect(blr.shippingCharge).toBe(50);
+    expect(blr.selectedCourier?.name).toBe("India Post · Bengaluru");
+
+    const kar = await quoteShipping(context, {
+      deliveryPincode: "570001",
+      package: { weight: 0.7, length: 30, breadth: 25, height: 5 },
+      paymentMode: "PREPAID",
+    });
+    expect(kar.shippingCharge).toBe(80);
+    expect(kar.selectedCourier?.name).toBe("India Post · Karnataka");
+
+    const outside = await quoteShipping(context, {
       deliveryPincode: "500050",
       package: { weight: 0.7, length: 30, breadth: 25, height: 5 },
       paymentMode: "PREPAID",
     });
-    expect(quote.serviceable).toBe(true);
-    expect(quote.fallback).toBe(false);
-    expect(quote.shippingCharge).toBe(100);
-    expect(quote.selectedCourier?.name).toBe("India Post");
+    expect(outside.shippingCharge).toBe(100);
+    expect(outside.selectedCourier?.name).toBe("India Post · Outside Karnataka");
   });
 
   it("cleans old Shiprocket history chatter on India Post orders", () => {

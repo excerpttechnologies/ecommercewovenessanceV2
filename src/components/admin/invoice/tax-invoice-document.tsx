@@ -5,10 +5,8 @@ import { formatINR } from "@/lib/utils";
 import type { InvoiceSnapshot } from "@/lib/invoice/build";
 import type { Address } from "@/domain/types";
 
-const MAROON = "#7a1e2b";
-const INK = "#1f1b24";
-const MUTED = "#6b6672";
-const LINE = "#d9d2d5";
+const BLACK = "#000000";
+const WHITE = "#ffffff";
 
 const safeNumber = (n: number) => (Number.isFinite(n) ? n : 0);
 const money = (n: number) =>
@@ -23,31 +21,31 @@ const dateTime = (iso?: string | null) =>
     ? new Date(iso).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
     : "—";
 
-const cell: React.CSSProperties = { border: `1px solid ${LINE}`, padding: "4px 5px", verticalAlign: "top" };
+const cell: React.CSSProperties = { border: `1px solid ${BLACK}`, padding: "3.5px 4px", verticalAlign: "top", color: BLACK };
 const th: React.CSSProperties = {
   ...cell,
-  background: "#f7f2f3",
+  background: WHITE,
   fontSize: "7.5px",
   letterSpacing: "0.04em",
   textTransform: "uppercase",
-  color: MAROON,
+  color: BLACK,
   fontWeight: 700,
 };
 const label: React.CSSProperties = {
   fontSize: "7.5px",
   letterSpacing: "0.08em",
   textTransform: "uppercase",
-  color: MUTED,
+  color: BLACK,
   margin: 0,
-  fontWeight: 600,
+  fontWeight: 700,
 };
 
 function PartyBlock({ heading, address, extra }: { heading: string; address: Address | null; extra?: React.ReactNode }) {
   return (
     <div style={{ ...cell, flex: 1 }}>
-      <p style={{ ...label, color: MAROON }}>{heading}</p>
+      <p style={label}>{heading}</p>
       {address ? (
-        <div style={{ marginTop: "2px", lineHeight: 1.5 }}>
+        <div style={{ marginTop: "2px", lineHeight: 1.45 }}>
           <p style={{ margin: 0, fontWeight: 700 }}>{dash(address.name)}</p>
           <p style={{ margin: 0 }}>{[address.line1, address.line2].filter(Boolean).join(", ")}</p>
           <p style={{ margin: 0 }}>
@@ -57,7 +55,7 @@ function PartyBlock({ heading, address, extra }: { heading: string; address: Add
           {extra}
         </div>
       ) : (
-        <p style={{ margin: "2px 0 0", color: MUTED }}>—</p>
+        <p style={{ margin: "2px 0 0", color: BLACK }}>—</p>
       )}
     </div>
   );
@@ -116,12 +114,12 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
     <article
       className="invoice-sheet"
       style={{
-        background: "#ffffff",
-        color: INK,
-        width: "210mm",
-        minHeight: "297mm",
+        background: WHITE,
+        color: BLACK,
+        width: "100%",
+        maxWidth: "194mm",
         margin: "0 auto",
-        padding: "10mm 10mm 12mm",
+        padding: "8mm",
         fontFamily: "var(--font-body, system-ui, sans-serif)",
         fontSize: "9.5px",
         boxSizing: "border-box",
@@ -129,11 +127,15 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
       }}
     >
       {/* Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", gap: "10mm", alignItems: "flex-start" }}>
-        <div style={{ width: "78mm" }}>
-          <img src={business.logo} alt={`${business.name} and ${business.legalName}`} style={{ display: "block", width: "100%", height: "auto" }} />
-          <p style={{ margin: "4px 0 0", fontSize: "8.5px", lineHeight: 1.5 }}>
-            <b style={{ textTransform: "uppercase", letterSpacing: "0.1em" }}>{business.name}</b>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: "8mm", alignItems: "flex-start" }}>
+        <div style={{ width: "74mm" }}>
+          <img
+            src={business.logo}
+            alt={`${business.name} and ${business.legalName}`}
+            style={{ display: "block", width: "100%", height: "auto", filter: "grayscale(100%) contrast(160%)" }}
+          />
+          <p style={{ margin: "4px 0 0", fontSize: "8.5px", lineHeight: 1.45 }}>
+            <b style={{ textTransform: "uppercase", letterSpacing: "0.08em" }}>{business.name}</b>
             <br />
             {business.address}
             <br />
@@ -145,36 +147,36 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
           </p>
         </div>
         <div style={{ textAlign: "right" }}>
-          <p style={{ margin: 0, fontSize: "17px", fontWeight: 800, letterSpacing: "0.22em", color: MAROON }}>TAX INVOICE</p>
-          <p style={{ margin: "1px 0 6px", fontSize: "7.5px", letterSpacing: "0.14em", textTransform: "uppercase", color: MUTED }}>
+          <p style={{ margin: 0, fontSize: "17px", fontWeight: 800, letterSpacing: "0.2em", color: BLACK }}>TAX INVOICE</p>
+          <p style={{ margin: "1px 0 5px", fontSize: "7.5px", letterSpacing: "0.14em", textTransform: "uppercase", color: BLACK }}>
             Original for recipient
           </p>
           <table style={{ borderCollapse: "collapse", marginLeft: "auto", fontSize: "8.5px" }}>
             <tbody>
               <tr>
-                <td style={{ ...cell, background: "#f7f2f3", fontWeight: 700 }}>Invoice No</td>
+                <td style={{ ...cell, background: WHITE, fontWeight: 700 }}>Invoice No</td>
                 <td style={{ ...cell, fontFamily: "ui-monospace, monospace", fontWeight: 700 }}>{snapshot.invoiceNo}</td>
               </tr>
               <tr>
-                <td style={{ ...cell, background: "#f7f2f3", fontWeight: 700 }}>Invoice Date</td>
+                <td style={{ ...cell, background: WHITE, fontWeight: 700 }}>Invoice Date</td>
                 <td style={cell}>{dateTime(snapshot.invoiceDate)}</td>
               </tr>
               <tr>
-                <td style={{ ...cell, background: "#f7f2f3", fontWeight: 700 }}>Order No</td>
+                <td style={{ ...cell, background: WHITE, fontWeight: 700 }}>Order No</td>
                 <td style={cell}>{snapshot.orderNo}</td>
               </tr>
               <tr>
-                <td style={{ ...cell, background: "#f7f2f3", fontWeight: 700 }}>Order Date</td>
+                <td style={{ ...cell, background: WHITE, fontWeight: 700 }}>Order Date</td>
                 <td style={cell}>{dateOnly(snapshot.orderDate)}</td>
               </tr>
               <tr>
-                <td style={{ ...cell, background: "#f7f2f3", fontWeight: 700 }}>Payment</td>
+                <td style={{ ...cell, background: WHITE, fontWeight: 700 }}>Payment</td>
                 <td style={cell}>
                   {payment.status} · {payment.kind}
                 </td>
               </tr>
               <tr>
-                <td style={{ ...cell, background: "#f7f2f3", fontWeight: 700 }}>
+                <td style={{ ...cell, background: WHITE, fontWeight: 700 }}>
                   {snapshot.shipment?.shipmentNo ? "Shipment No" : "Courier"}
                 </td>
                 <td style={cell}>
@@ -184,7 +186,7 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
                 </td>
               </tr>
               <tr>
-                <td style={{ ...cell, background: "#f7f2f3", fontWeight: 700 }}>
+                <td style={{ ...cell, background: WHITE, fontWeight: 700 }}>
                   {snapshot.shipment?.shipmentNo ? "AWB No" : "Tracking No"}
                 </td>
                 <td style={{ ...cell, fontFamily: "ui-monospace, monospace" }}>{dash(snapshot.shipment?.awbNo)}</td>
@@ -194,7 +196,7 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
         </div>
       </div>
 
-      <div style={{ borderTop: `2px solid ${MAROON}`, margin: "7px 0 8px" }} />
+      <div style={{ borderTop: `2px solid ${BLACK}`, margin: "6px 0 7px" }} />
 
       {/* Receiver blocks */}
       <div style={{ display: "flex", gap: "8px" }}>
@@ -210,31 +212,31 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
       </div>
 
       {/* Items */}
-      <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "8px", fontSize: "8px" }}>
+      <table style={{ width: "100%", borderCollapse: "collapse", marginTop: "7px", fontSize: "8px", tableLayout: "fixed" }}>
         <thead>
           <tr>
-            <th style={{ ...th, width: "4%" }}>Sl</th>
-            <th style={{ ...th, width: "13%" }}>Item Code</th>
-            <th style={{ ...th, width: "12%" }}>Barcode</th>
-            <th style={{ ...th, width: "24%" }}>Description</th>
-            <th style={{ ...th, width: "7%" }}>HSN</th>
-            <th style={{ ...th, width: "7%" }}>MRP</th>
+            <th style={{ ...th, width: "3%" }}>Sl</th>
+            <th style={{ ...th, width: "10%" }}>Item Code</th>
+            <th style={{ ...th, width: "11%" }}>Barcode</th>
+            <th style={{ ...th, width: "22%" }}>Description</th>
+            <th style={{ ...th, width: "6%" }}>HSN</th>
+            <th style={{ ...th, width: "6%" }}>MRP</th>
             <th style={{ ...th, width: "5%" }}>Qty</th>
-            <th style={{ ...th, width: "5%" }}>Unit</th>
-            <th style={{ ...th, width: "8%" }}>Rate</th>
-            <th style={{ ...th, width: "8%" }}>Amount</th>
-            <th style={{ ...th, width: "7%" }}>Disc.</th>
-            <th style={{ ...th, width: "8%" }}>Taxable</th>
-            <th style={{ ...th, width: "9%" }}>Total</th>
+            <th style={{ ...th, width: "4%" }}>Unit</th>
+            <th style={{ ...th, width: "7%" }}>Rate</th>
+            <th style={{ ...th, width: "7%" }}>Amount</th>
+            <th style={{ ...th, width: "5%" }}>Disc.</th>
+            <th style={{ ...th, width: "7%" }}>Taxable</th>
+            <th style={{ ...th, width: "7%" }}>Total</th>
           </tr>
         </thead>
         <tbody>
           {items.map((item, index) => (
             <tr key={`${item.itemCode ?? item.name}-${index}`} style={{ breakInside: "avoid", pageBreakInside: "avoid" }}>
               <td style={{ ...cell, textAlign: "center" }}>{index + 1}</td>
-              <td style={{ ...cell, fontFamily: "ui-monospace, monospace" }}>{dash(item.itemCode)}</td>
-              <td style={{ ...cell, fontFamily: "ui-monospace, monospace", fontSize: "7.5px" }}>
-                {item.barcodes.length ? item.barcodes.map((b) => b.barcode).join(", ") : <span style={{ color: "#a33" }}>missing</span>}
+              <td style={{ ...cell, fontFamily: "ui-monospace, monospace", overflowWrap: "anywhere" }}>{dash(item.itemCode)}</td>
+              <td style={{ ...cell, fontFamily: "ui-monospace, monospace", fontSize: "7.5px", overflowWrap: "anywhere" }}>
+                {item.barcodes.length ? item.barcodes.map((b) => b.barcode).join(", ") : <span>missing</span>}
               </td>
               <td style={cell}>{item.name}</td>
               <td style={{ ...cell, fontFamily: "ui-monospace, monospace" }}>{dash(item.hsnCode)}</td>
@@ -290,7 +292,7 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
               </td>
             </tr>
           )}
-          <tr style={{ fontWeight: 700, background: "#f7f2f3" }}>
+          <tr style={{ fontWeight: 700, background: WHITE }}>
             <td style={{ ...cell, textAlign: "center" }}>Total</td>
             <td style={{ ...cell, textAlign: "right" }}>{money2(totals.taxableValue)}</td>
             <td style={cell} colSpan={1} />
@@ -304,10 +306,10 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
       </table>
 
       {/* Amounts */}
-      <div style={{ display: "flex", gap: "8px", marginTop: "8px" }}>
+      <div style={{ display: "flex", gap: "8px", marginTop: "7px", breakInside: "avoid", pageBreakInside: "avoid" }}>
         <div style={{ ...cell, flex: 1 }}>
           <p style={label}>Payment</p>
-          <p style={{ margin: "2px 0 0", lineHeight: 1.6 }}>
+          <p style={{ margin: "2px 0 0", lineHeight: 1.55 }}>
             Mode: <b>{payment.mode}</b> · Status: <b>{payment.status}</b>
             {payment.amountReceived > 0 ? <> – Amount Received: <b>{money2(payment.amountReceived)}</b></> : null}
             {payment.transactionId ? (
@@ -323,11 +325,11 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
               </>
             ) : null}
           </p>
-          <p style={{ margin: "6px 0 0", fontSize: "7.5px", color: MUTED, lineHeight: 1.5 }}>
+          <p style={{ margin: "5px 0 0", fontSize: "7.5px", color: BLACK, lineHeight: 1.45 }}>
             Prices include GST. The tax table shows the GST already contained in these amounts; it is not added again.
           </p>
         </div>
-        <table style={{ borderCollapse: "collapse", minWidth: "78mm", fontSize: "8.5px" }}>
+        <table style={{ borderCollapse: "collapse", minWidth: "74mm", fontSize: "8.5px" }}>
           <tbody>
             {([
               ["Total product amount", money2(totals.subTotal)],
@@ -338,7 +340,7 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
                 <>
                   {money2(totals.shippingCharge)}
                   {totals.shippingCharge > 0 && (
-                    <span style={{ display: "block", fontSize: "7px", fontWeight: 400, color: MUTED, marginTop: "1px" }}>
+                    <span style={{ display: "block", fontSize: "7px", fontWeight: 400, color: BLACK, marginTop: "1px" }}>
                       (Includes GST {money2(shippingTax.gst)} · Taxable {money2(shippingTax.taxable)})
                     </span>
                   )}
@@ -351,16 +353,16 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
               ["Round off", money2(totals.roundOff)],
             ] as [string, React.ReactNode][]).map(([name, value]) => (
               <tr key={name}>
-                <td style={{ ...cell, color: MUTED }}>{name}</td>
+                <td style={{ ...cell, color: BLACK }}>{name}</td>
                 <td style={{ ...cell, textAlign: "right" }}>{value}</td>
               </tr>
             ))}
-            <tr style={{ background: "#f7f2f3", fontWeight: 800 }}>
+            <tr style={{ background: WHITE, fontWeight: 800 }}>
               <td style={cell}>Amount payable</td>
               <td style={{ ...cell, textAlign: "right" }}>{money(totals.netAmount)}</td>
             </tr>
             <tr>
-              <td style={{ ...cell, color: MUTED }}>Advance received</td>
+              <td style={{ ...cell, color: BLACK }}>Advance received</td>
               <td style={{ ...cell, textAlign: "right" }}>{money2(totals.amountPaid)}</td>
             </tr>
             <tr style={{ fontWeight: 700 }}>
@@ -377,18 +379,20 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
       {/* Footer */}
       <div
         style={{
-          marginTop: "10px",
-          borderTop: `1px solid ${LINE}`,
-          paddingTop: "6px",
+          marginTop: "8px",
+          borderTop: `1px solid ${BLACK}`,
+          paddingTop: "5px",
           display: "flex",
           justifyContent: "space-between",
           gap: "10mm",
           fontSize: "7.5px",
-          color: "#3d3842",
+          color: BLACK,
+          breakInside: "avoid",
+          pageBreakInside: "avoid",
         }}
       >
-        <p style={{ margin: 0, lineHeight: 1.6 }}>
-          <b style={{ color: MAROON }}>{business.name}</b> by {business.legalName}
+        <p style={{ margin: 0, lineHeight: 1.5 }}>
+          <b>{business.name}</b> by {business.legalName}
           <br />
           {business.address}
           <br />
@@ -397,13 +401,17 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
         <div style={{ textAlign: "right" }}>
           <p style={{ margin: 0, fontWeight: 700 }}>For {business.legalName}</p>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/signature.png" alt="Authorised signature" style={{ display: "block", height: "14mm", width: "auto", margin: "0 0 0 auto" }} />
-          <p style={{ margin: 0, borderTop: `1px solid ${INK}`, paddingTop: "2px" }}>Authorised signatory</p>
+          <img
+            src="/signature.png"
+            alt="Authorised signature"
+            style={{ display: "block", height: "13mm", width: "auto", margin: "0 0 0 auto", filter: "grayscale(100%) contrast(160%)" }}
+          />
+          <p style={{ margin: 0, borderTop: `1px solid ${BLACK}`, paddingTop: "2px" }}>Authorised signatory</p>
         </div>
       </div>
 
       {/* E.&O.E. — extreme bottom-left */}
-      <p style={{ margin: "8px 0 0", fontSize: "7.5px", color: "#3d3842", textAlign: "left" }}>E.&O.E.</p>
+      <p style={{ margin: "6px 0 0", fontSize: "7.5px", color: BLACK, textAlign: "left" }}>E.&O.E.</p>
     </article>
   );
 }

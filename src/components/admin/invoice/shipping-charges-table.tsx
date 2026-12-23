@@ -13,8 +13,8 @@ interface Layout {
 }
 
 const LAYOUTS: Record<"tax" | "shipping", Layout> = {
-  // Items grid is 13 columns; Item Code ≈ 13/117 and Amount ≈ 8/117 of the row.
-  tax: { fontSize: "8px", sacWidth: "11.1%", amountWidth: "6.8%" },
+  // Items grid is 100%: Item Code = 10%, Total = 7%.
+  tax: { fontSize: "8px", sacWidth: "10%", amountWidth: "7%" },
   // Shipping invoice grid: Item code column and Declared value column.
   shipping: { fontSize: "9px", sacWidth: "15%", amountWidth: "12%" },
 };
@@ -43,7 +43,7 @@ export function ShippingChargesTable({
       style={{
         width: "100%",
         borderCollapse: "collapse",
-        marginTop: "12px",
+        marginTop: "6px",
         fontSize: layout.fontSize,
         tableLayout: "fixed",
         breakInside: "avoid",
@@ -51,14 +51,14 @@ export function ShippingChargesTable({
       }}
     >
       <tbody>
-        <tr style={{ fontWeight: 700, background: "#fbf9fa" }}>
+        <tr style={{ fontWeight: 700, background: "#ffffff", color: "#000000" }}>
           <td style={{ ...cell, width: layout.sacWidth, fontFamily: "ui-monospace, monospace" }}>
             SAC {SHIPPING_SAC}
           </td>
           <td style={cell}>Shipping Charges</td>
           <td style={{ ...cell, width: layout.amountWidth, textAlign: "right" }}>
             {money2(amount)}
-            <span style={{ display: "block", fontSize: "7px", fontWeight: 400, color: "#6b6672" }}>
+            <span style={{ display: "block", fontSize: "7px", fontWeight: 400, color: "#000000" }}>
               (Includes GST {money2(tax.gst)})
             </span>
           </td>

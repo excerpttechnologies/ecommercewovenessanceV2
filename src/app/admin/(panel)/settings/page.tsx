@@ -166,7 +166,7 @@ export default function SettingsPage() {
           <>
             {tab === "shipping" && !SHIPROCKET_ACTIVE && (
               <p className="mb-4 rounded-sm border border-line bg-ivory px-3 py-2 text-xs text-ink/80">
-                India Post shipping is active everywhere (Shiprocket is currently disabled). Manage flat shipping charges and serviceable pincodes under the <b>Commerce</b> tab.
+                India Post shipping is active everywhere: <b>₹50</b> inside Bengaluru (560xxx), <b>₹80</b> in Karnataka (561–591xxx), <b>₹100</b> outside Karnataka. Manage free shipping threshold and serviceable pincodes under the <b>Commerce</b> tab.
               </p>
             )}
             <SpecForm key={tab + JSON.stringify(data.updatedAt)} mode="edit" fields={fields} initial={data} onSubmit={(v) => save.mutate(v)} busy={save.isPending} error={null} />

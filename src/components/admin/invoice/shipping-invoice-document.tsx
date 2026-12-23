@@ -1,39 +1,37 @@
 import { formatINR } from "@/lib/utils";
 import type { ShippingInvoiceData } from "@/lib/invoice/build";
 
-const MAROON = "#7a1e2b";
-const INK = "#1f1b24";
-const MUTED = "#6b6672";
-const LINE = "#d9d2d5";
+const BLACK = "#000000";
+const WHITE = "#ffffff";
 
 const dash = (v?: string | null) => (v && String(v).trim() ? String(v) : "Not available");
 const money = (n: number) =>
   Math.round((Number.isFinite(n) ? n : 0) * 100) % 100 === 0 ? formatINR(n) : formatINR(n, { decimals: 2 });
 
-const cell: React.CSSProperties = { border: `1px solid ${LINE}`, padding: "6px 8px", verticalAlign: "top" };
+const cell: React.CSSProperties = { border: `1px solid ${BLACK}`, padding: "5px 7px", verticalAlign: "top", color: BLACK };
 const th: React.CSSProperties = {
   ...cell,
-  background: "#f7f2f3",
+  background: WHITE,
   fontSize: "10px",
   letterSpacing: "0.05em",
   textTransform: "uppercase",
-  color: MAROON,
+  color: BLACK,
   fontWeight: 700,
 };
 const label: React.CSSProperties = {
   fontSize: "9px",
   letterSpacing: "0.08em",
   textTransform: "uppercase",
-  color: MUTED,
+  color: BLACK,
   margin: 0,
-  fontWeight: 600,
+  fontWeight: 700,
 };
 
 function Field({ name, value }: { name: string; value: React.ReactNode }) {
   return (
     <div style={{ display: "flex", justifyContent: "space-between", gap: "10px", lineHeight: 1.5 }}>
-      <span style={{ color: MUTED }}>{name}</span>
-      <span style={{ textAlign: "right", fontWeight: 600 }}>{value}</span>
+      <span style={{ color: BLACK }}>{name}</span>
+      <span style={{ textAlign: "right", fontWeight: 700 }}>{value}</span>
     </div>
   );
 }
@@ -69,12 +67,12 @@ export function ShippingInvoiceDocument({ data }: { data: ShippingInvoiceData })
     <article
       className="shipping-invoice-sheet"
       style={{
-        background: "#ffffff",
-        color: INK,
-        width: "210mm",
-        minHeight: "297mm",
+        background: WHITE,
+        color: BLACK,
+        width: "100%",
+        maxWidth: "194mm",
         margin: "0 auto",
-        padding: "8mm 9mm 10mm",
+        padding: "8mm",
         fontFamily: "var(--font-body, system-ui, sans-serif)",
         fontSize: "12px",
         boxSizing: "border-box",
@@ -84,23 +82,23 @@ export function ShippingInvoiceDocument({ data }: { data: ShippingInvoiceData })
     >
       {/* Header */}
       <div style={{ display: "flex", justifyContent: "space-between", gap: "8mm", alignItems: "flex-start" }}>
-        <div style={{ width: "78mm" }}>
+        <div style={{ width: "74mm" }}>
           <img
             src={business.logo}
             alt={`${business.name} and ${business.legalName}`}
-            style={{ display: "block", width: "100%", height: "auto" }}
+            style={{ display: "block", width: "100%", height: "auto", filter: "grayscale(100%) contrast(160%)" }}
           />
-          <div style={{ marginTop: "3px", fontSize: "12px", lineHeight: 1.55, color: MUTED }}>
-            <p style={{ margin: 0, fontWeight: 700, color: INK, fontSize: "13px" }}>{business.name.toUpperCase()}</p>
-            <p style={{ margin: 0, fontWeight: 700, color: INK }}>{businessAddress}</p>
-            <p style={{ margin: 0, fontWeight: 700, color: INK }}>
+          <div style={{ marginTop: "3px", fontSize: "11.5px", lineHeight: 1.5, color: BLACK }}>
+            <p style={{ margin: 0, fontWeight: 700, color: BLACK, fontSize: "13px" }}>{business.name.toUpperCase()}</p>
+            <p style={{ margin: 0, fontWeight: 700, color: BLACK }}>{businessAddress}</p>
+            <p style={{ margin: 0, fontWeight: 700, color: BLACK }}>
               GSTIN: {dash(business.gstin)}
               {business.state ? ` · State: ${business.state}` : ""} · Phone: {dash(business.phone)} · {business.email}
             </p>
           </div>
         </div>
         <div style={{ textAlign: "right" }}>
-          <p style={{ margin: 0, fontSize: "24px", fontWeight: 800, letterSpacing: "0.2em", color: MAROON }}>SHIPPING INVOICE</p>
+          <p style={{ margin: 0, fontSize: "22px", fontWeight: 800, letterSpacing: "0.18em", color: BLACK }}>SHIPPING INVOICE</p>
           <p style={{ margin: "3px 0 0", fontSize: "12px", lineHeight: 1.6 }}>
             Order No: <b>{data.orderNo}</b>
             <br />
@@ -111,11 +109,11 @@ export function ShippingInvoiceDocument({ data }: { data: ShippingInvoiceData })
         </div>
       </div>
 
-      <div style={{ borderTop: `2px solid ${MAROON}`, margin: "5px 0" }} />
+      <div style={{ borderTop: `2px solid ${BLACK}`, margin: "5px 0" }} />
 
       {/* Deliver to */}
       <div style={{ ...cell, padding: "7px 10px" }}>
-        <p style={{ ...label, color: MAROON, fontSize: "10px" }}>Deliver to</p>
+        <p style={{ ...label, color: BLACK, fontSize: "10px" }}>Deliver to</p>
         <p style={{ margin: "2px 0 0", fontSize: "19px", fontWeight: 800, lineHeight: 1.3 }}>{dash(customerName)}</p>
         <p style={{ margin: "2px 0 0", fontSize: "14px", lineHeight: 1.5, fontWeight: 600 }}>
           {dash(customerAddress)}
@@ -174,7 +172,7 @@ export function ShippingInvoiceDocument({ data }: { data: ShippingInvoiceData })
               <td style={{ ...cell, textAlign: "right" }}>{money(item.declaredValue)}</td>
             </tr>
           ))}
-          <tr style={{ fontWeight: 800, background: "#f7f2f3" }}>
+          <tr style={{ fontWeight: 800, background: WHITE }}>
             <td style={cell} colSpan={6}>
               Total declared value
             </td>
@@ -191,18 +189,18 @@ export function ShippingInvoiceDocument({ data }: { data: ShippingInvoiceData })
             <td style={cell}>Shipping Charges</td>
             <td style={{ ...cell, width: "16%", textAlign: "right" }}>
               {money(data.shippingCharge)}
-              <span style={{ display: "block", fontSize: "9px", color: MUTED, fontWeight: 400 }}>incl. GST</span>
+              <span style={{ display: "block", fontSize: "9px", color: BLACK, fontWeight: 400 }}>incl. GST</span>
             </td>
           </tr>
         </tbody>
       </table>
 
       {/* Footer */}
-      <div style={{ marginTop: "auto", paddingTop: "10mm", textAlign: "center" }}>
-        <p style={{ margin: 0, fontSize: "13px", letterSpacing: "0.14em", color: MUTED, fontWeight: 600 }}>
+      <div style={{ marginTop: "10mm", textAlign: "center" }}>
+        <p style={{ margin: 0, fontSize: "13px", letterSpacing: "0.14em", color: BLACK, fontWeight: 700 }}>
           THANK YOU FOR SHOPPING WITH US
         </p>
-        <p style={{ margin: "2px 0 0", fontSize: "10px", color: MUTED }}>
+        <p style={{ margin: "2px 0 0", fontSize: "10px", color: BLACK }}>
           {business.name} by {business.legalName} · {business.website}
         </p>
       </div>

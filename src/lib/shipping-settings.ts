@@ -49,8 +49,38 @@ export interface ShippingSettings {
 }
 
 /** Central storefront shipping-charge defaults (INR). */
-export const DEFAULT_SHIPPING_CHARGE = 100;
+export const INDIA_POST_BENGALURU_CHARGE = 50;
+export const INDIA_POST_KARNATAKA_CHARGE = 80;
+export const INDIA_POST_OUTSIDE_KARNATAKA_CHARGE = 100;
+export const DEFAULT_SHIPPING_CHARGE = INDIA_POST_OUTSIDE_KARNATAKA_CHARGE;
 export const DEFAULT_FREE_SHIPPING_ABOVE = 4999;
+
+export type IndiaPostZone = "bengaluru" | "karnataka" | "outside_karnataka";
+
+/**
+ * India Post shipping slab by 6-digit PIN code:
+ *  - Bengaluru (`560xxx`): ₹50
+ *  - Rest of Karnataka (`561xxx`–`591xxx`, prefixes `56`–`59`): ₹80
+ *  - Outside Karnataka: ₹100
+ */
+export function indiaPostShippingZone(pincode?: string | null): {
+  zone: IndiaPostZone;
+  label: string;
+  charge: number;
+} {
+  const digits = String(pincode ?? "").replace(/\D/g, "");
+  if (/^560\d{3}$/.test(digits)) {
+    return { zone: "bengaluru", label: "India Post · Bengaluru", charge: INDIA_POST_BENGALURU_CHARGE };
+  }
+  if (/^(56|57|58|59)\d{4}$/.test(digits)) {
+    return { zone: "karnataka", label: "India Post · Karnataka", charge: INDIA_POST_KARNATAKA_CHARGE };
+  }
+  return {
+    zone: "outside_karnataka",
+    label: "India Post · Outside Karnataka",
+    charge: INDIA_POST_OUTSIDE_KARNATAKA_CHARGE,
+  };
+}
 /** The old schema default; existing settings carrying it migrate to ₹100 once. */
 export const LEGACY_DEFAULT_SHIPPING_CHARGE = 149;
 /** Bump when the default charge changes so legacy stored values migrate once. */

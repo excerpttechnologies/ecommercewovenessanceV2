@@ -1,28 +1,29 @@
-/** A4 print rules shared by both invoice preview pages. */
+/** A4 print rules shared by both invoice preview pages (pure black & white, printable inside 8mm margins). */
 export const A4_PRINT_CSS = `
-  @page { size: A4 portrait; margin: 0; }
+  @page { size: A4 portrait; margin: 8mm; }
   html, body { background: #ececec; }
   .invoice-sheet { box-shadow: 0 1px 14px rgba(0,0,0,0.14); }
   .shipping-invoice-sheet { box-shadow: 0 1px 14px rgba(0,0,0,0.14); }
   @media print {
-    html, body { background: #fff !important; }
+    html, body { background: #fff !important; color: #000 !important; }
     .no-print { display: none !important; }
     .invoice-print-root { min-height: 0 !important; background: #fff !important; }
     .invoice-print-root main { padding: 0 !important; }
-    .invoice-sheet {
-      box-shadow: none !important;
-      margin: 0 !important;
-      width: 210mm !important;
-      min-height: 0 !important;
-      padding: 10mm !important;
-    }
+    .invoice-sheet,
     .shipping-invoice-sheet {
       box-shadow: none !important;
-      margin: 0 !important;
-      width: 210mm !important;
-      padding: 10mm 10mm 12mm !important;
+      margin: 0 auto !important;
+      width: 100% !important;
+      max-width: 194mm !important;
+      min-height: 0 !important;
+      padding: 0 !important;
+      background: #fff !important;
+      color: #000 !important;
     }
-    .invoice-sheet *, .shipping-invoice-sheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .invoice-sheet *, .shipping-invoice-sheet * {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
     thead { display: table-header-group; }
     tr, img, svg { page-break-inside: avoid; break-inside: avoid; }
   }
@@ -30,16 +31,15 @@ export const A4_PRINT_CSS = `
 
 /**
  * Combined "Print Both" sheet: page 1 is the tax invoice, page 2 is the A4 shipping
- * invoice. Named @page rules give each document its own page inside a single print job
- * (supported by Chromium print preview / Save as PDF).
+ * invoice. Named @page rules give each document its own A4 page inside a single print job.
  */
 export const BOTH_PRINT_CSS = `
-  @page tax { size: A4 portrait; margin: 0; }
-  @page label { size: A4 portrait; margin: 0; }
+  @page tax { size: A4 portrait; margin: 8mm; }
+  @page label { size: A4 portrait; margin: 8mm; }
   html, body { background: #ececec; }
   .invoice-sheet, .shipping-invoice-sheet { box-shadow: 0 1px 14px rgba(0,0,0,0.14); }
   @media print {
-    html, body { background: #fff !important; }
+    html, body { background: #fff !important; color: #000 !important; }
     .no-print { display: none !important; }
     .invoice-print-root { min-height: 0 !important; background: #fff !important; }
     .invoice-print-root main { padding: 0 !important; }
@@ -48,20 +48,19 @@ export const BOTH_PRINT_CSS = `
     .doc-tax .invoice-sheet,
     .doc-label .shipping-invoice-sheet {
       box-shadow: none !important;
-      margin: 0 !important;
+      margin: 0 auto !important;
+      width: 100% !important;
+      max-width: 194mm !important;
       min-height: 0 !important;
-    }
-    .doc-tax .invoice-sheet {
-      width: 210mm !important;
-      padding: 10mm !important;
-    }
-    .doc-label .shipping-invoice-sheet {
-      width: 210mm !important;
-      min-height: 297mm !important;
-      padding: 10mm 10mm 12mm !important;
+      padding: 0 !important;
+      background: #fff !important;
+      color: #000 !important;
     }
     .doc-tax .invoice-sheet *,
-    .doc-label .shipping-invoice-sheet * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .doc-label .shipping-invoice-sheet * {
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
     tr, img, svg { page-break-inside: avoid; break-inside: avoid; }
   }
 `;
