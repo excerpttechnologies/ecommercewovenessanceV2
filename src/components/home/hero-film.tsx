@@ -83,6 +83,7 @@ const SLIDES: FilmSlide[] = [
 
 const pad2 = (n: number) => String(n + 1).padStart(2, "0");
 const ARROW = '<svg class="lx-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';
+const BAG = '<svg class="lx-ico lx-bag" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l1 13H4zM8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5"/></svg>';
 const PAUSE_ICON = '<path d="M9 6v12M15 6v12"/>';
 const PLAY_ICON = '<path d="M8 5.5v13l11-6.5z"/>';
 
@@ -95,7 +96,7 @@ function copyHtml(i: number) {
     <${tag} class="lx-title"><span class="lx-mask"><span style="--d:160ms">${s.title[0]}</span></span><span class="lx-mask"><span style="--d:300ms"><em>${s.title[1]}</em></span></span></${tag}>
     <p class="lx-sub lx-mask"><span style="--d:460ms">${s.sub}</span></p>
     <div class="lx-ctas">
-      <a class="lx-btn" href="${s.href}"><span>${s.cta}</span>${ARROW}</a>
+      <a class="lx-btn" href="${s.href}">${BAG}<span>${s.cta}</span>${ARROW}</a>
       <a class="lx-link" href="/stores">Visit our store</a>
     </div>`;
 }

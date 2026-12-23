@@ -5,7 +5,7 @@ import type { CategoryNode } from "@/domain/types";
 import { getMasterData, getSite } from "@/repositories";
 import { collectionToListParams } from "@/repositories/web/site.repository";
 import { getSettings } from "@/lib/site-data";
-import { ERP_CATEGORY_TITLES, getErpFilterChips, getErpHomeSections, type StorefrontCategoryGroup } from "@/lib/barcode-image-series";
+import { ERP_CATEGORY_TITLES, getBarcodeImageCatalog, getErpFilterChips, getErpHomeSections, type StorefrontCategoryGroup } from "@/lib/barcode-image-series";
 // Old hero (kept for rollback; backup in backups/home-hero-2026-12-19):
 // import { HeroCarousel } from "@/components/home/hero-carousel";
 import { HeroFilm } from "@/components/home/hero-film";
@@ -21,12 +21,13 @@ import {
   INSTAGRAM_CURATION_GROUP_KEYS,
 } from "@/models/web/instagram-curation.model";
 
-const CURATED_ORDER: StorefrontCategoryGroup[] = ["sarees", "fabrics", "plain-fabrics", "dupatta"];
+const CURATED_ORDER: StorefrontCategoryGroup[] = ["sarees", "fabrics", "plain-fabrics", "dupatta", "new-arrivals"];
 const CURATED_COVERS: Partial<Record<StorefrontCategoryGroup, string>> = {
   sarees: "/curated/sarees.webp",
   fabrics: "/curated/fabrics.webp",
   "plain-fabrics": "/curated/plain-fabrics.webp",
   dupatta: "/curated/dupatta.webp",
+  "new-arrivals": "/curated/simple.webp",
 };
 /** Seeded hero photos that have been retired; banners still pointing at them show the new photo. */
 const HERO_IMAGE_REPLACEMENTS: Record<string, { src: string; alt: string }> = {
@@ -218,21 +219,21 @@ if (trustIndex >= 0 && instagramIndex >= 0) {
           );
         }
         case "featuredCollections": {
-          // ERP categories with published products, with live piece counts.
-          // If RetailERP cannot be read, every category is shown with its cover only.
-          const erpSections = (await getHomeSections().catch(() => []))
-            .map((section) => ({ ...section, items: section.items.slice(0, limit) }))
-            .filter((section) => section.items.length);
-          const tiles = (erpSections.length ? erpSections.map((section) => section.group) : CURATED_ORDER)
-            .filter((group) => CURATED_COVERS[group])
-            .sort((a, b) => CURATED_ORDER.indexOf(a) - CURATED_ORDER.indexOf(b))
+          // These cards always show, so the grid stays full. The piece count is left out when the
+          // category has no published products or RetailERP cannot be read.
+          // New Arrivals repeats products of the other categories, so getHomeSections leaves it out; its count is read here.
+          const [erpSections, newArrivalsTotal] = await Promise.all([
+            getHomeSections().catch(() => []),
+            getBarcodeImageCatalog("new-arrivals", 1, {}, 1).then((result) => result.total).catch(() => 0),
+          ]);
+          const tiles = CURATED_ORDER
             .map((group) => {
               const section = erpSections.find((x) => x.group === group);
               return {
                 slug: group,
                 title: ERP_CATEGORY_TITLES[group],
                 tagline: CURATED_TAGLINES[group],
-                count: section?.total,
+                count: (group === "new-arrivals" ? newArrivalsTotal : section?.total) || undefined,
                 image: CURATED_COVERS[group]!,
               };
             });

@@ -1354,7 +1354,6 @@ import {
   Banknote,
   ChevronDown,
   Headphones,
-  Home,
   IndianRupee,
   Heart,
   Loader2,
@@ -1753,12 +1752,13 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
         <div className="bg-[url('/header-bg.webp')] bg-cover bg-center">
           <div
             className={cn(
-              "mx-auto flex max-w-site items-center gap-3 px-4 transition-[height] duration-300 sm:px-6 md:grid md:grid-cols-[minmax(160px,1fr)_minmax(0,620px)_minmax(160px,1fr)] md:gap-8",
+              "mx-auto flex max-w-site items-center gap-3 px-4 transition-[height] duration-300 sm:px-6 md:grid md:grid-cols-[minmax(160px,1fr)_minmax(0,620px)_minmax(160px,1fr)] md:gap-8 lg:grid-cols-[minmax(160px,1fr)_minmax(0,400px)_minmax(160px,1fr)] xl:grid-cols-[minmax(160px,1fr)_minmax(0,540px)_minmax(160px,1fr)] 2xl:grid-cols-[minmax(160px,1fr)_minmax(0,620px)_minmax(160px,1fr)]",
               scrolled ? "h-14 md:h-[68px]" : "h-16 md:h-[84px]",
             )}
           >
             {/* Logo and mobile menu */}
-            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3 md:basis-0">
+            {/* The left padding keeps the logo clear of the pink silk in the corner of the background. */}
+            <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3 md:basis-0 lg:pl-12">
               <button
                 className={iconBtn("lg:hidden")}
                 aria-label="Menu"
@@ -2012,7 +2012,7 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
                     pathname === "/" ? "text-maroon" : "text-olive",
                   )}
                 >
-                  <Home className="h-4 w-4" aria-hidden="true" />
+                  <HomeSolid className="h-[18px] w-[18px] text-gold" />
                   Home
                 </Link>
               </div>
@@ -2068,6 +2068,15 @@ export function HeaderClient({ menu, messages, store, logo }: Props) {
   );
 }
 
+/** Solid house with a cut-out door (lucide's Home is outline only). */
+function HomeSolid({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M11.3 2.6a1 1 0 0 1 1.4 0l9 8.6a1 1 0 0 1-.7 1.8H20v7a1.5 1.5 0 0 1-1.5 1.5H15V15a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v6.5H5.5A1.5 1.5 0 0 1 4 20v-7H3a1 1 0 0 1-.7-1.8z" />
+    </svg>
+  );
+}
+
 /** Navigation link component. */
 function NavLink({
   id,
@@ -2105,14 +2114,24 @@ function NavLink({
       aria-expanded={hasChildren ? Boolean(open) : undefined}
       className={cn(
         "relative flex items-center gap-1.5 whitespace-nowrap rounded-t-lg px-2 py-3 text-[14px] font-medium text-olive transition-colors hover:text-maroon focus-visible:outline-none focus-visible:text-maroon 2xl:px-2.5 2xl:text-[15px]",
-        "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-maroon after:transition-transform after:content-['']",
-        current || open
+        // Home marks itself with the pink circle instead of the underline.
+        !isHome && "after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-maroon after:transition-transform after:content-['']",
+        isHome ? "group/home" : current || open
           ? "text-maroon after:scale-x-100"
           : "after:scale-x-0 hover:bg-maroon/[0.04]",
         open && "bg-maroon/[0.08]",
       )}
     >
-      {isHome && (loading ? <Loader2 className="h-4 w-4 animate-spin text-maroon" aria-hidden="true" /> : <Home className="h-4 w-4" aria-hidden="true" />)}
+      {isHome && (
+        <span
+          className={cn(
+            "-my-2 flex h-9 w-9 items-center justify-center rounded-full text-gold transition-colors group-hover/home:bg-maroon/[0.14] group-focus-visible/home:ring-2 group-focus-visible/home:ring-maroon/40",
+            current && "bg-maroon/[0.12]",
+          )}
+        >
+          {loading ? <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" /> : <HomeSolid className="h-5 w-5" />}
+        </span>
+      )}
 
       {!isHome && displayLabel(label)}
 
@@ -2248,7 +2267,7 @@ function MobileItem({
             href={item.href}
             className={cn(labelClass, isHome && "flex items-center gap-2")}
           >
-            {isHome && <Home className="h-4 w-4" aria-hidden="true" />}
+            {isHome && <HomeSolid className="h-[18px] w-[18px] text-gold" />}
 
             {depth === 0 ? displayLabel(item.label) : item.label}
           </Link>

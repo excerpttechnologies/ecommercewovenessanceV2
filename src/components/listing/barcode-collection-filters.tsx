@@ -1,12 +1,14 @@
 "use client";
 
-import { Check, ChevronDown, Filter, Search, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Droplet, Filter, Grid3x3, LayoutGrid, Palette, RotateCcw, Scissors, Search, SlidersHorizontal, Sparkles, Tag, Waves, X, type LucideIcon } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 
 import type { BarcodeFacets, FacetOption } from "@/domain/types";
 import { formatCategoryDisplayName } from "@/lib/add-on-categories";
+import { LeafSpray } from "@/components/ui/ornaments";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -25,8 +27,65 @@ const PRICE_RANGES = [
 ];
 
 /** Section headings share one type scale on the sidebar and in the mobile drawer. */
-const headingClass =
-  "font-heading text-[12.5px] font-semibold uppercase leading-5 tracking-[0.12em] text-olive";
+const headingClass = "font-display text-[16px] font-semibold leading-5 text-olive";
+
+/** Icon per filter, matched on its label because the filters are set up in RetailERP. First match wins. */
+const FILTER_ICONS: [RegExp, LucideIcon, boolean?][] = [
+  [/categor/i, LayoutGrid, true],
+  [/design|pattern|motif|print/i, Palette],
+  [/fabric|material/i, Grid3x3],
+  [/weave/i, Waves],
+  [/craft|work/i, Scissors],
+  [/occasion/i, Sparkles],
+  [/colou?r/i, Droplet, true],
+  [/price/i, Tag, true],
+];
+
+/** RetailERP filter names come in mixed case ("BY DESIGN", "by fabrics"); show them all as "By Design". */
+const titleCase = (label: string) =>
+  label.trim().toLowerCase().replace(/(^|[\s/&-])([a-z])/g, (_, before: string, letter: string) => before + letter.toUpperCase());
+
+function FilterIcon({ label }: { label: string }) {
+  const [, Icon, solid] = FILTER_ICONS.find(([pattern]) => pattern.test(label)) ?? [null, SlidersHorizontal, false];
+  return <Icon className={cn("h-[18px] w-[18px] shrink-0 text-gold", solid && "fill-current")} aria-hidden="true" />;
+}
+
+/** Round pink badge with a filter icon, beside the "Filters" heading. */
+function FiltersTitle({ activeCount }: { activeCount: number }) {
+  return (
+    <span className="flex items-center gap-2.5">
+      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-maroon/10 text-gold">
+        <Filter className="h-[18px] w-[18px]" aria-hidden="true" />
+      </span>
+      <span className="font-display text-[21px] font-semibold leading-6 text-olive">Filters</span>
+      {activeCount > 0 && (
+        <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-maroon px-1.5 text-[11px] font-semibold leading-none text-white">
+          {activeCount}
+        </span>
+      )}
+    </span>
+  );
+}
+
+/** Small banner under the filters. On the Fabrics page itself it leads on to Plain Fabrics. */
+function FabricBanner() {
+  const pathname = usePathname();
+  const href = pathname === "/collections/fabrics" ? "/collections/plain-fabrics" : "/collections/fabrics";
+  return (
+    <Link
+      href={href}
+      className="group relative flex items-center gap-2 overflow-hidden rounded-xl bg-maroon/[0.08] py-3 pl-14 pr-3 transition-colors hover:bg-maroon/[0.13]"
+    >
+      <LeafSpray className="absolute -left-2 -top-1 h-20 w-[72px] text-gold/50" />
+      <span className="min-w-0 flex-1 font-display text-[13px] italic leading-[1.35] text-olive">
+        Find the perfect fabric for your next creation
+      </span>
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gold text-white transition-transform group-hover:translate-x-0.5">
+        <ArrowRight className="h-4 w-4" aria-hidden="true" />
+      </span>
+    </Link>
+  );
+}
 
 function useFilterUrl() {
   const sp = useSearchParams();
@@ -149,7 +208,7 @@ function PriceFilter({ onApply }: { onApply?: () => void }) {
   };
 
   return (
-    <FilterGroup title="Price" defaultOpen>
+    <FilterGroup title="Price" activeCount={hasPrice ? 1 : 0}>
       <ul className="space-y-0.5">
         <li>
           <OptionRow label="All prices" active={!hasPrice} onClick={() => apply("", "")} />
@@ -225,10 +284,10 @@ function FilterBody({
   const { sp, update } = useFilterUrl();
 
   return (
-    <>
+    <div className="space-y-2.5">
       <form
         key={sp.get("q") ?? ""}
-        className="relative mb-1 mt-2"
+        className="relative"
         onSubmit={(event) => {
           event.preventDefault();
           update("q", String(new FormData(event.currentTarget).get("q") ?? "").trim());
@@ -238,14 +297,14 @@ function FilterBody({
         <input
           name="q"
           defaultValue={sp.get("q") ?? ""}
-          placeholder="Search in this collection"
+          placeholder="Search in this collection…"
           aria-label="Search products"
-          className="h-10 w-full rounded-md border border-line bg-white pl-3 pr-10 text-[13px] leading-5 text-ink placeholder:text-muted focus:border-maroon focus:outline-none focus:ring-2 focus:ring-maroon/15"
+          className="h-11 w-full rounded-xl border border-line bg-[#faf7f8] pl-11 pr-3 text-[13px] leading-5 text-ink placeholder:text-muted focus:border-maroon focus:outline-none focus:ring-2 focus:ring-maroon/15"
         />
         <button
           type="submit"
           aria-label="Search"
-          className="absolute right-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-md text-muted transition-colors hover:bg-maroon/5 hover:text-maroon"
+          className="absolute left-1.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-olive/70 transition-colors hover:bg-maroon/5 hover:text-maroon"
         >
           <Search className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -276,7 +335,7 @@ function FilterBody({
           update(key, next.join(","));
         };
         return (
-          <FilterGroup key={key} title={label} defaultOpen>
+          <FilterGroup key={key} title={label} activeCount={selectedValues.length}>
             <ul className="space-y-0.5">
               <li>
                 <OptionRow
@@ -302,7 +361,8 @@ function FilterBody({
       })}
 
       <PriceFilter onApply={onApply} />
-    </>
+      <FabricBanner />
+    </div>
   );
 }
 
@@ -320,27 +380,19 @@ export function BarcodeFilterSidebar({ facets }: Props) {
 
   return (
     <aside aria-label="Product filters" className="hidden lg:block">
-      <div className="sticky top-4 border border-line bg-white">
-        <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3.5">
-          <span className="flex items-center gap-2">
-            <Filter className="h-4 w-4 text-maroon" aria-hidden="true" />
-            <span className={headingClass}>Filters</span>
-            {activeCount > 0 && (
-              <span className="flex h-4 min-w-4 items-center justify-center rounded-full bg-maroon px-1 text-[10px] font-semibold leading-none text-white">
-                {activeCount}
-              </span>
-            )}
-          </span>
+      <div className="sticky top-4 overflow-hidden rounded-2xl border border-maroon/10 bg-white shadow-[0_16px_40px_-24px_rgba(122,18,56,0.4)]">
+        <div className="flex items-center justify-between gap-2 border-b border-line px-3.5 py-3">
+          <FiltersTitle activeCount={activeCount} />
           <button
             type="button"
             onClick={clearAll}
             disabled={!activeCount}
-            className="text-[11px] font-semibold uppercase tracking-[0.08em] text-maroon transition-colors hover:text-gold disabled:cursor-default disabled:text-muted disabled:opacity-60"
+            className="flex shrink-0 items-center gap-1 text-[12.5px] font-semibold text-maroon transition-colors hover:text-gold disabled:cursor-default disabled:text-olive/55"
           >
-            Clear all
+            Clear All <RotateCcw className="h-3 w-3" aria-hidden="true" />
           </button>
         </div>
-        <div className="we-scroller max-h-[calc(100vh-4.5rem)] overflow-y-auto px-4 pb-2 pt-1">
+        <div className="we-scroller max-h-[calc(100vh-4.5rem)] overflow-y-auto p-3.5">
           <FilterBody choices={choices} total={facets.total} />
         </div>
       </div>
@@ -379,7 +431,7 @@ export function BarcodeCollectionFilters({ facets }: Props) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="ml-auto flex h-9 shrink-0 items-center gap-1.5 border border-line bg-white px-3.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-olive transition-colors hover:border-maroon hover:text-maroon lg:hidden"
+        className="ml-auto flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-line bg-white px-3.5 text-[12px] font-semibold uppercase tracking-[0.08em] text-olive transition-colors hover:border-maroon hover:text-maroon lg:hidden"
       >
         <Filter className="h-4 w-4" aria-hidden="true" /> Filters
         {activeCount > 0 && (
@@ -416,8 +468,8 @@ export function BarcodeCollectionFilters({ facets }: Props) {
               )}
               style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
             >
-              <div className="flex items-center justify-between border-b border-line px-5 py-4">
-                <span className={headingClass}>Filters</span>
+              <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
+                <FiltersTitle activeCount={activeCount} />
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
@@ -427,7 +479,7 @@ export function BarcodeCollectionFilters({ facets }: Props) {
                   <X className="h-5 w-5" />
                 </button>
               </div>
-              <div className="flex-1 overflow-y-auto px-5 pb-4 pt-1">
+              <div className="flex-1 overflow-y-auto px-5 py-4">
                 <FilterBody
                   choices={choices}
                   total={facets.total}
@@ -439,14 +491,14 @@ export function BarcodeCollectionFilters({ facets }: Props) {
                   type="button"
                   onClick={clearAll}
                   disabled={!activeCount}
-                  className="h-11 flex-1 border border-line text-[12px] font-semibold uppercase tracking-[0.08em] text-olive transition-colors hover:border-maroon hover:text-maroon disabled:opacity-40"
+                  className="h-11 flex-1 rounded-xl border border-line text-[12px] font-semibold uppercase tracking-[0.08em] text-olive transition-colors hover:border-maroon hover:text-maroon disabled:opacity-40"
                 >
                   Clear all
                 </button>
                 <button
                   type="button"
                   onClick={() => setOpen(false)}
-                  className="h-11 flex-1 bg-maroon text-[12px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-gold"
+                  className="h-11 flex-1 rounded-xl bg-maroon text-[12px] font-semibold uppercase tracking-[0.08em] text-white transition-colors hover:bg-gold"
                 >
                   Show results
                 </button>
@@ -499,36 +551,42 @@ function OptionRow({
   );
 }
 
-/** Collapsible filter section with the shared heading + chevron alignment. */
+/**
+ * Collapsible filter row: icon, name and arrow. Starts closed so all the filters fit on screen,
+ * or open when the page loads with something already picked in it.
+ */
 function FilterGroup({
   title,
   children,
-  defaultOpen = false,
+  activeCount = 0,
 }: {
   title: string;
   children: React.ReactNode;
-  defaultOpen?: boolean;
+  activeCount?: number;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(activeCount > 0);
 
   return (
-    <div className="border-b border-line py-4 last:border-b-0">
+    <div className="rounded-xl border border-line bg-white shadow-[0_4px_12px_-10px_rgba(122,18,56,0.45)]">
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-3 text-left"
+        className="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left transition-colors hover:bg-maroon/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maroon/30"
       >
-        <span className={headingClass}>{title}</span>
+        <FilterIcon label={title} />
+        <span className={cn(headingClass, "min-w-0 flex-1 truncate")}>{titleCase(title)}</span>
+        {activeCount > 0 && (
+          <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-maroon px-1 text-[10px] font-semibold leading-none text-white">
+            {activeCount}
+          </span>
+        )}
         <ChevronDown
-          className={cn(
-            "h-4 w-4 shrink-0 text-muted transition-transform duration-200",
-            open && "rotate-180",
-          )}
+          className={cn("h-4 w-4 shrink-0 text-olive transition-transform duration-200", open && "rotate-180")}
           aria-hidden="true"
         />
       </button>
-      {open && <div className="mt-2.5">{children}</div>}
+      {open && <div className="border-t border-line px-2.5 pb-3 pt-2">{children}</div>}
     </div>
   );
 }

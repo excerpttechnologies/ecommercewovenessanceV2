@@ -14,6 +14,7 @@ import {
 } from "@/lib/india-post";
 
 const SHIPPABLE = ["Confirmed", "Packed"];
+const SWITCHABLE = ["Confirmed", "Packed", "Shipped"];
 
 /** Today as yyyy-mm-dd in the browser's own time zone (for the date input). */
 function today(): string {
@@ -34,6 +35,7 @@ export function IndiaPostBox({ order }: { order: Order & { isWebsite?: boolean }
   const shiprocketAwb = !isIndiaPost ? (shipping?.awbNo ?? order.awbNo) : undefined;
 
   const [editing, setEditing] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const [trackingNo, setTrackingNo] = useState(manual?.trackingNo ?? "");
   const [service, setService] = useState<string>(manual?.service ?? "Speed Post");
   const [postedAt, setPostedAt] = useState(manual?.postedAt ? manual.postedAt.slice(0, 10) : today());
@@ -52,6 +54,7 @@ export function IndiaPostBox({ order }: { order: Order & { isWebsite?: boolean }
       await api(`/api/v1/admin/orders/${encodeURIComponent(order.orderNo)}/india-post`, { method: "POST", json });
       setDone(success);
       setEditing(false);
+      setSwitching(false);
       await Promise.all([
         qc.invalidateQueries({ queryKey: ["admin", "order"] }),
         qc.invalidateQueries({ queryKey: ["admin", "orders"] }),
@@ -68,10 +71,31 @@ export function IndiaPostBox({ order }: { order: Order & { isWebsite?: boolean }
     if (!number) return setError("Enter the tracking number from the post office receipt.");
     if (!isValidTrackingNo(number)) return setError("Use the India Post format: 2 letters, 9 numbers, then IN (like EM123456789IN).");
     if (postage && !(Number(postage) >= 0)) return setError("Postage must be an amount in rupees, like 80.");
-    if (!isIndiaPost && !(await askConfirm({ title: "Mark as shipped by India Post?", message: `Tracking number ${number}. The order moves to Shipped and Shiprocket is turned off for it.`, confirmLabel: "Yes, mark shipped" }))) return;
+    const isSwitch = Boolean(!isIndiaPost && shiprocketAwb);
+    if (
+      !isIndiaPost &&
+      !(await askConfirm({
+        title: isSwitch ? "Switch from Shiprocket to India Post?" : "Mark as shipped by India Post?",
+        message: isSwitch
+          ? `Tracking number ${number}. This replaces Shiprocket AWB ${shiprocketAwb}, tries to cancel it in Shiprocket, and marks the order Shipped by India Post.`
+          : `Tracking number ${number}. The order moves to Shipped and Shiprocket is turned off for it.`,
+        confirmLabel: isSwitch ? "Yes, switch to India Post" : "Yes, mark shipped",
+        danger: isSwitch,
+      }))
+    ) {
+      return;
+    }
     void send(
-      { action: "ship", trackingNo: number, service, postedAt: postedAt || undefined, postage: postage || undefined, note },
-      isIndiaPost ? "Tracking details updated." : "Saved. The order is now Shipped.",
+      {
+        action: "ship",
+        trackingNo: number,
+        service,
+        postedAt: postedAt || undefined,
+        postage: postage || undefined,
+        note,
+        ...(isSwitch ? { replaceShiprocket: true } : {}),
+      },
+      isIndiaPost ? "Tracking details updated." : isSwitch ? "Switched to India Post and marked Shipped." : "Saved. The order is now Shipped.",
     );
   }
 
@@ -144,12 +168,24 @@ export function IndiaPostBox({ order }: { order: Order & { isWebsite?: boolean }
         )}
       </div>
     );
-  } else if (shiprocketAwb) {
+  } else if (shiprocketAwb && !switching) {
+    const canSwitch = SWITCHABLE.includes(order.orderStatus);
     content = (
-      <p className="text-sm">
-        {shipping?.courierName ?? order.courierName ?? "Courier"} · AWB <span className="font-mono">{shiprocketAwb}</span>
-        <span className="block text-xs text-muted">Booked through Shiprocket. Use Manage order for Shiprocket actions.</span>
-      </p>
+      <div className="space-y-2 text-sm">
+        <p>
+          {shipping?.courierName ?? order.courierName ?? "Courier"} · AWB <span className="font-mono">{shiprocketAwb}</span>
+          <span className="block text-xs text-muted">Booked through Shiprocket. Use Manage order for Shiprocket actions.</span>
+        </p>
+        {canSwitch && (
+          <button
+            type="button"
+            className="text-xs text-olive underline underline-offset-2"
+            onClick={() => { setSwitching(true); setError(null); setDone(null); }}
+          >
+            Shipped by India Post instead?
+          </button>
+        )}
+      </div>
     );
   } else if (order.orderStatus === "Cancelled" || order.orderStatus === "Returned") {
     content = <p className="text-sm text-muted">This order is {order.orderStatus.toLowerCase()}, so it can&apos;t be shipped.</p>;
@@ -166,8 +202,14 @@ export function IndiaPostBox({ order }: { order: Order & { isWebsite?: boolean }
       <div className="space-y-3">
         {!isIndiaPost && (
           <p className="text-sm text-muted">
-            Post the parcel at the post office, then enter the receipt details here.
-            {shipping?.shiprocketShipmentId ? " A Shiprocket shipment was started but has no AWB; saving here turns Shiprocket off for this order." : ""}
+            {shiprocketAwb ? (
+              <>Replacing Shiprocket AWB <span className="font-mono">{shiprocketAwb}</span>. Saving tries to cancel Shiprocket and marks this order Shipped via India Post.</>
+            ) : (
+              <>
+                Post the parcel at the post office, then enter the receipt details here.
+                {shipping?.shiprocketShipmentId ? " A Shiprocket shipment was started but has no AWB; saving here turns Shiprocket off for this order." : ""}
+              </>
+            )}
           </p>
         )}
         <div className="grid gap-3 sm:grid-cols-3">
@@ -202,9 +244,13 @@ export function IndiaPostBox({ order }: { order: Order & { isWebsite?: boolean }
           </label>
         </div>
         <div className="flex justify-end gap-2">
-          {editing && <button type="button" className={btn} disabled={busy} onClick={() => { setEditing(false); setError(null); }}>Cancel</button>}
+          {(editing || switching) && (
+            <button type="button" className={btn} disabled={busy} onClick={() => { setEditing(false); setSwitching(false); setError(null); }}>
+              Cancel
+            </button>
+          )}
           <button type="button" className="rounded-sm bg-ink px-3 py-1.5 text-sm text-white disabled:opacity-50" disabled={busy} onClick={save}>
-            {busy ? "Saving…" : isIndiaPost ? "Save changes" : "Save and mark shipped"}
+            {busy ? "Saving…" : isIndiaPost ? "Save changes" : shiprocketAwb ? "Save & switch to India Post" : "Save and mark shipped"}
           </button>
         </div>
       </div>

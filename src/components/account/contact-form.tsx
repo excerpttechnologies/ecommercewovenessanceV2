@@ -51,9 +51,9 @@ export function ContactForm({ type = "contact", modern }: { type?: "contact" | "
         </Row>
       </div>
       {state === "error" && <p role="alert" className={cn("text-xs text-red-700", modern && "sm:col-span-2")}>{error}</p>}
-      <Button type="submit" loading={state === "busy"} className={modern ? "group h-11 w-full rounded-lg bg-gradient-to-r from-[#e2648f] to-maroon shadow-[0_12px_24px_-14px_rgba(219,26,114,0.9)] sm:col-span-2" : undefined}>
+      <Button type="submit" loading={state === "busy"} className={modern ? "group h-10 justify-self-start rounded-lg bg-gradient-to-r from-[#e2648f] to-maroon shadow-[0_12px_24px_-14px_rgba(219,26,114,0.9)] sm:col-span-2" : undefined}>
         {modern && <Send className="h-4 w-4" />}{support ? "Send to our team" : "Send"}
-        {modern && <ArrowRight className="ml-auto h-4 w-4 transition-transform group-hover:translate-x-0.5" />}
+        {modern && <ArrowRight className="ml-1 h-4 w-4 transition-transform group-hover:translate-x-0.5" />}
       </Button>
     </form>
   );

@@ -14,6 +14,7 @@ import {
   type ManualStatusStep,
 } from "@/lib/india-post";
 import { orderLookupFilter } from "@/lib/order-ref";
+import { cancelShiprocketOrder, getShippingContext } from "@/lib/shiprocket";
 import { OrderModel } from "@/models/erp/order.model";
 import type { AnyDoc } from "@/models/_util";
 
@@ -22,6 +23,21 @@ type Ctx = { params: Promise<{ orderNo: string }> };
 
 /** Order statuses from which a parcel can be posted. */
 const SHIPPABLE = ["Confirmed", "Packed"];
+/** Statuses from which an existing Shiprocket shipment (not yet Delivered) can be switched to India Post. */
+const SWITCHABLE_FROM_SHIPROCKET = ["Confirmed", "Packed", "Shipped"];
+
+async function tryCancelShiprocketForSwitch(shiprocketOrderId?: number): Promise<string> {
+  if (!shiprocketOrderId) return "";
+  try {
+    const context = await getShippingContext();
+    if (!context.config) return "Shiprocket cancel skipped (not configured)";
+    const okCancel = await cancelShiprocketOrder(context, shiprocketOrderId);
+    return okCancel ? "Shiprocket shipment cancelled" : "Shiprocket cancel not confirmed";
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Shiprocket cancel failed";
+    return `Shiprocket cancel failed (${msg.slice(0, 120)})`;
+  }
+}
 
 /** Shipping status saved for each manual step (keeps the existing shipping badges meaningful). */
 const STEP_SHIPPING: Record<ManualStatusStep, string> = {
@@ -112,26 +128,47 @@ export const POST = handler(async (req: NextRequest, ctx: Ctx) => {
       return ok({ orderNo, orderStatus: order.orderStatus, trackingNo });
     }
 
-    if (!SHIPPABLE.includes(order.orderStatus)) {
-      return fail("NOT_SHIPPABLE", `Only Confirmed or Packed orders can be shipped. This order is ${order.orderStatus}.`, 409);
+    const existingAwb = order.shipping.awbNo || doc.awbNo;
+    const replaceShiprocket = Boolean(body.replaceShiprocket);
+    const allowedStatuses = existingAwb && replaceShiprocket ? SWITCHABLE_FROM_SHIPROCKET : SHIPPABLE;
+
+    if (!allowedStatuses.includes(order.orderStatus)) {
+      return fail(
+        "NOT_SHIPPABLE",
+        `Only ${allowedStatuses.join(" or ")} orders can be shipped. This order is ${order.orderStatus}.`,
+        409,
+      );
     }
     const paid = doc.paymentStatus === "Paid" || doc.paymentMode === "COD";
     if (!paid) return fail("NOT_PAID", "This order isn't paid yet, so it can't be shipped.", 409);
-    if (order.shipping.awbNo || doc.awbNo) {
-      return fail("HAS_COURIER", "This order already has a Shiprocket courier AWB. Use the Manage order page for it.", 409);
+    if (existingAwb && !replaceShiprocket) {
+      return fail("HAS_COURIER", "This order already has a Shiprocket courier AWB. Confirm switching to India Post to replace it.", 409);
     }
 
-    // Atomic: only one person can ship it, and only from Confirmed/Packed.
+    const shiprocketOrderId = order.shipping.shiprocketOrderId ?? (Number(doc.shiprocketOrderId) || undefined);
+    const cancelNote =
+      existingAwb || shiprocketOrderId
+        ? await tryCancelShiprocketForSwitch(shiprocketOrderId)
+        : "";
+
+    const filter: AnyDoc = {
+      orderNo,
+      orderStatus: { $in: allowedStatuses },
+      "shipping.provider": { $ne: "india_post" },
+    };
+    if (!replaceShiprocket) {
+      filter.$and = [
+        { $or: [{ awbNo: { $exists: false } }, { awbNo: null }, { awbNo: "" }] },
+        { $or: [{ "shipping.awbNo": { $exists: false } }, { "shipping.awbNo": null }, { "shipping.awbNo": "" }] },
+      ];
+    }
+
+    const switchNote = existingAwb ? ` · replaced Shiprocket AWB ${existingAwb}` : "";
+    const cancelSuffix = cancelNote ? ` · ${cancelNote}` : "";
+
+    // Atomic: only one person can ship/switch it, and India Post takes over from Shiprocket.
     const res = await M.updateOne(
-      {
-        orderNo,
-        orderStatus: { $in: SHIPPABLE },
-        "shipping.provider": { $ne: "india_post" },
-        $and: [
-          { $or: [{ awbNo: { $exists: false } }, { awbNo: null }, { awbNo: "" }] },
-          { $or: [{ "shipping.awbNo": { $exists: false } }, { "shipping.awbNo": null }, { "shipping.awbNo": "" }] },
-        ],
-      },
+      filter,
       {
         $set: {
           ...details,
@@ -139,11 +176,26 @@ export const POST = handler(async (req: NextRequest, ctx: Ctx) => {
           "shipping.provider": "india_post",
           "shipping.status": "awb_assigned",
           "shipping.lastError": null,
+          "shipping.trackingEvents": [],
+        },
+        $unset: {
+          shiprocketOrderId: "",
+          shiprocketShipmentId: "",
+          "shipping.shiprocketOrderId": "",
+          "shipping.shiprocketShipmentId": "",
+          "shipping.courierId": "",
+          "shipping.pickupRequested": "",
+          "shipping.pickupScheduledDate": "",
+          "shipping.labelUrl": "",
+          "shipping.manifestUrl": "",
+          "shipping.invoiceUrl": "",
+          "shipping.trackingStatus": "",
+          "shipping.trackingUpdatedAt": "",
         },
         $push: {
           statusHistory: {
             status: "Shipped",
-            note: `Shipped by India Post · ${service} · ${trackingNo}${postageRaw != null ? ` · postage ₹${postageRaw}` : ""}${note ? ` · ${note}` : ""}`,
+            note: `Shipped by India Post · ${service} · ${trackingNo}${postageRaw != null ? ` · postage ₹${postageRaw}` : ""}${note ? ` · ${note}` : ""}${switchNote}${cancelSuffix}`,
             by: actor,
             at: now,
           },
@@ -151,8 +203,16 @@ export const POST = handler(async (req: NextRequest, ctx: Ctx) => {
       },
     );
     if (!res.modifiedCount) return fail("CONFLICT", "The order changed while saving. Reload and try again.", 409);
-    await audit(session, "order.india_post.ship", "order", orderNo, { orderStatus: order.orderStatus }, manual, req);
-    return ok({ orderNo, orderStatus: "Shipped", trackingNo });
+    await audit(
+      session,
+      existingAwb ? "order.india_post.switch" : "order.india_post.ship",
+      "order",
+      orderNo,
+      { orderStatus: order.orderStatus, previousAwb: existingAwb ?? null },
+      manual,
+      req,
+    );
+    return ok({ orderNo, orderStatus: "Shipped", trackingNo, shiprocketCancelNote: cancelNote || undefined });
   }
 
   if (body.action === "status") {

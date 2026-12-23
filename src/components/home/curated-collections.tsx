@@ -90,7 +90,8 @@ export function CuratedCollections({ tiles, title, subtitle }: { tiles: CuratedT
             <h2 className="mt-2 font-display text-[34px] font-medium tracking-tight text-olive sm:text-5xl sm:leading-[1.1]"><AccentTitle title={heading} /></h2>
             <p className="mt-2 max-w-2xl text-[15px] text-muted">{subtitle ?? "Discover handcrafted sarees, elegant fabrics and timeless designs crafted for every occasion."}</p>
           </div>
-          <Link href="/collections" className="group inline-flex h-10 items-center gap-1.5 rounded-full bg-maroon px-5 text-sm font-semibold text-white shadow-[0_10px_24px_-12px_rgba(219,26,114,0.9)] transition-colors hover:bg-gold">
+          {/* Goes to Sarees (the largest category): the /collections page has no cover photos yet. */}
+          <Link href="/collections/sarees" className="group inline-flex h-10 items-center gap-1.5 rounded-full bg-maroon px-5 text-sm font-semibold text-white shadow-[0_10px_24px_-12px_rgba(219,26,114,0.9)] transition-colors hover:bg-gold">
             View All <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
           </Link>
         </div>

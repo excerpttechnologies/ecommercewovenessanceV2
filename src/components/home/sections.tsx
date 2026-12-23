@@ -413,13 +413,14 @@ export function HomeSeoContent({ settings }: { settings: SiteSettings }) {
   );
 }
 
-export function SupportPanel({ title, subtitle, contact, whatsappNumber }:{ title?: string | null; subtitle?: string | null; contact?: SiteSettings["contact"]; settings?: Pick<SiteSettings, "storeName" | "legalName">; whatsappNumber?: string | null }) {
+export function SupportPanel({ title, subtitle, contact, settings, whatsappNumber }:{ title?: string | null; subtitle?: string | null; contact?: SiteSettings["contact"]; settings?: Pick<SiteSettings, "contact" | "social">; whatsappNumber?: string | null }) {
   const contactEmail = contact?.email || "hello@wovenessence.in";
   const contactHours = contact?.hours || "Mon–Sat, 10:30 am – 8:30 pm";
   const contactLinks = [
     contact?.phone ? { href: `tel:${contact.phone}`, label: contact.phone, hint: "Call us for quick support", Icon: Phone } : null,
     { href: `mailto:${contactEmail}`, label: contactEmail, hint: "Drop us an email anytime", Icon: Mail },
     whatsappNumber ? { href: `https://wa.me/${whatsappNumber}`, label: "Chat on WhatsApp", hint: "Get instant help", Icon: WhatsAppIcon } : null,
+    settings ? { href: businessInfo(settings).instagram, label: "Follow us on Instagram", hint: "See our latest designs", Icon: Instagram } : null,
   ].filter((item): item is NonNullable<typeof item> => item !== null);
 
   return (

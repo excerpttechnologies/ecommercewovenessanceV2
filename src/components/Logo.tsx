@@ -49,13 +49,14 @@ interface LogoProps {
  * Uses the original Woven Essence logo from the public assets.
  */
 export function Logo({ settings, height = 56, href = "/", className }: LogoProps) {
-  const src = "/logo-woven-essence.png"; // transparent-background wordmark (898×151)
+  // Transparent wordmark (920×151): the artwork of /logo-woven-essence.png with more space after the emblem and a line after "by".
+  const src = "/logo-woven-essence-spaced.png";
   const alt = `${settings.storeName ?? "Woven Essence"} by ${settings.legalName ?? "Temple Fabrics"}`;
   const inner = src ? (
     <Image
       src={src}
       alt={alt}
-      width={Math.round(height * (898 / 151))}
+      width={Math.round(height * (920 / 151))}
       height={height}
       priority
       unoptimized={isRemoteImageSource(src)}
