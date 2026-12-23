@@ -82,6 +82,7 @@ import type { Customer, Order } from "@/domain/types";
 import { api } from "@/hooks/api";
 import { formatINR } from "@/lib/utils";
 import { SHIPPING_STATUS_LABELS } from "@/lib/order-shipping";
+import { cleanOrderHistoryNote } from "@/lib/india-post";
 import { isShiprocketActive } from "@/lib/shipping-settings";
 import type { OrderSummary } from "@/lib/order-summary";
 import { PageHeader } from "@/components/admin/table";
@@ -348,7 +349,8 @@ export default function OrderDetail() {
               <p className="mb-2 text-[10px] uppercase tracking-widest text-muted">History</p>
               <ul className="space-y-1 text-xs">{[...(o.statusHistory ?? [])].reverse().map((historyEntry, index) => {
                 const staffId = historyEntry.by ? o.staffLinks?.[historyEntry.by.toLowerCase()] : undefined;
-                return <li key={index}><b>{historyEntry.status}</b> · {historyEntry.at ? new Date(historyEntry.at).toLocaleString("en-IN") : ""}{historyEntry.by ? <> · {staffId ? <Link href={`/admin/staff/${staffId}`} className="text-olive underline underline-offset-2">{historyEntry.by}</Link> : historyEntry.by}</> : null}{historyEntry.note ? ` — ${historyEntry.note}` : ""}</li>;
+                const displayNote = cleanOrderHistoryNote(historyEntry.note, { isIndiaPost: indiaPost, shiprocketActive });
+                return <li key={index}><b>{historyEntry.status}</b> · {historyEntry.at ? new Date(historyEntry.at).toLocaleString("en-IN") : ""}{historyEntry.by ? <> · {staffId ? <Link href={`/admin/staff/${staffId}`} className="text-olive underline underline-offset-2">{historyEntry.by}</Link> : historyEntry.by}</> : null}{displayNote ? ` — ${displayNote}` : ""}</li>;
               })}</ul>
             </div>
           )}

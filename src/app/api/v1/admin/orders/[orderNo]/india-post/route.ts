@@ -14,6 +14,7 @@ import {
   type ManualStatusStep,
 } from "@/lib/india-post";
 import { orderLookupFilter } from "@/lib/order-ref";
+import { isShiprocketActive } from "@/lib/shipping-settings";
 import { cancelShiprocketOrder, getShippingContext } from "@/lib/shiprocket";
 import { OrderModel } from "@/models/erp/order.model";
 import type { AnyDoc } from "@/models/_util";
@@ -145,9 +146,10 @@ export const POST = handler(async (req: NextRequest, ctx: Ctx) => {
       return fail("HAS_COURIER", "This order already has a Shiprocket courier AWB. Confirm switching to India Post to replace it.", 409);
     }
 
+    const shiprocketActive = isShiprocketActive();
     const shiprocketOrderId = order.shipping.shiprocketOrderId ?? (Number(doc.shiprocketOrderId) || undefined);
     const cancelNote =
-      existingAwb || shiprocketOrderId
+      shiprocketActive && (existingAwb || shiprocketOrderId)
         ? await tryCancelShiprocketForSwitch(shiprocketOrderId)
         : "";
 
@@ -163,7 +165,7 @@ export const POST = handler(async (req: NextRequest, ctx: Ctx) => {
       ];
     }
 
-    const switchNote = existingAwb ? ` · replaced Shiprocket AWB ${existingAwb}` : "";
+    const switchNote = shiprocketActive && existingAwb ? ` · replaced Shiprocket AWB ${existingAwb}` : "";
     const cancelSuffix = cancelNote ? ` · ${cancelNote}` : "";
 
     // Atomic: only one person can ship/switch it, and India Post takes over from Shiprocket.

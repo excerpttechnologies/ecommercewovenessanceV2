@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OrderShipping } from "@/domain/types";
-import { INDIA_POST_TRACKING_URL, isValidTrackingNo, normalizeTrackingNo } from "@/lib/india-post";
+import { INDIA_POST_TRACKING_URL, cleanOrderHistoryNote, isValidTrackingNo, normalizeTrackingNo } from "@/lib/india-post";
 import { normalizeOrderShipping } from "@/lib/order-shipping";
 import { isShiprocketActive, normalizeShippingSettings } from "@/lib/shipping-settings";
 import { quoteShipping } from "@/lib/shiprocket/serviceability";
@@ -40,5 +40,20 @@ describe("India Post shipping", () => {
     expect(quote.fallback).toBe(false);
     expect(quote.shippingCharge).toBe(100);
     expect(quote.selectedCourier?.name).toBe("India Post");
+  });
+
+  it("cleans old Shiprocket history chatter on India Post orders", () => {
+    expect(
+      cleanOrderHistoryNote(
+        "Shipped by India Post · Speed Post · EK964074005IN · postage ₹82 · Posted at Jayanagar III Block S.O · replaced Shiprocket AWB SF4531924215SPF · Shiprocket cancel skipped (not configured)",
+        { isIndiaPost: true, shiprocketActive: false },
+      ),
+    ).toBe("Shipped by India Post · Speed Post · EK964074005IN · postage ₹82 · Posted at Jayanagar III Block S.O");
+    expect(
+      cleanOrderHistoryNote(
+        "Shiprocket shipment 1818297987 · AWB SF4531924215SPF · Instant pickup - Shadowfax · Shiprocket (HTTP 400): Already in Pickup Queue.",
+        { isIndiaPost: true, shiprocketActive: false },
+      ),
+    ).toBe("Order packed");
   });
 });

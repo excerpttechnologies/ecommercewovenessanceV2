@@ -16,6 +16,7 @@ import { OrderItemImage } from "@/components/ui/order-item-image";
 import { parseOrderSort, type OrderSortKey } from "@/lib/order-sort";
 import { orderUrlSlug } from "@/lib/order-ref";
 import type { OrderSummary } from "@/lib/order-summary";
+import { cleanOrderHistoryNote } from "@/lib/india-post";
 import { isShiprocketActive } from "@/lib/shipping-settings";
 import { IndiaPostBox } from "@/components/admin/india-post-box";
 
@@ -406,11 +407,15 @@ function OrderManageModal({ orderNo, onClose }: { orderNo: string; onClose: () =
                     <ol className="space-y-3 border-l border-line pl-4">
                       {[...(order.statusHistory ?? [])].map((entry, index) => {
                         const staffId = entry.by ? order.staffLinks?.[entry.by.toLowerCase()] : undefined;
+                        const displayNote = cleanOrderHistoryNote(entry.note, {
+                          isIndiaPost: order.shipping?.provider === "india_post",
+                          shiprocketActive: isShiprocketActive(),
+                        });
                         return <li key={`${entry.at ?? entry.status}-${index}`} className="relative text-sm">
                           <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-gold ring-1 ring-gold/40" />
                           <p className="font-medium">{entry.status}</p>
                           <p className="text-xs text-muted">{entry.at ? new Date(entry.at).toLocaleString("en-IN") : "Time unavailable"}{entry.by ? <> · by {staffId ? <Link href={`/admin/staff/${staffId}`} className="text-olive underline underline-offset-2">{entry.by}</Link> : entry.by}</> : null}</p>
-                          {entry.note && <p className="mt-1 text-xs italic text-muted">{entry.note}</p>}
+                          {displayNote && <p className="mt-1 text-xs italic text-muted">{displayNote}</p>}
                         </li>;
                       })}
                     </ol>

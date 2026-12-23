@@ -131,7 +131,9 @@ export function ShippingInvoiceDocument({ data }: { data: ShippingInvoiceData })
           <p style={label}>Shipment information</p>
           <div style={{ marginTop: "2px", fontSize: "12px" }}>
             <Field name="Sales order no" value={shipment.salesOrderNo} />
-            <Field name="Shipment no" value={dash(shipment.shipmentNo)} />
+            {shipment.courierName && <Field name="Courier" value={shipment.courierName} />}
+            {shipment.awbNo && <Field name="Tracking / AWB" value={shipment.awbNo} />}
+            {shipment.shipmentNo && <Field name="Shipment no" value={shipment.shipmentNo} />}
             <Field name="Origin" value={dash(shipment.origin)} />
             <Field name="Destination" value={dash(shipment.destination)} />
           </div>

@@ -50,3 +50,18 @@ export function manualStep(orderStatus: string, shippingStatus?: string): string
 export function courierLabel(manual: Pick<ManualShipment, "service">): string {
   return `India Post · ${manual.service}`;
 }
+
+/** Hide stale Shiprocket chatter in order history notes on India Post orders (or while Shiprocket is off). */
+export function cleanOrderHistoryNote(
+  note: string | undefined | null,
+  options: { isIndiaPost?: boolean; shiprocketActive?: boolean },
+): string {
+  const raw = String(note ?? "").trim();
+  if (!raw) return "";
+  if (options.shiprocketActive && !options.isIndiaPost) return raw;
+  if (/^Shiprocket shipment\b/i.test(raw)) return "Order packed";
+  return raw
+    .replace(/\s*·\s*replaced Shiprocket AWB\b[^·]*/gi, "")
+    .replace(/\s*·\s*Shiprocket cancel\b[^·]*/gi, "")
+    .trim();
+}

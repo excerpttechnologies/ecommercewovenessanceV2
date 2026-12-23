@@ -174,11 +174,19 @@ export function TaxInvoiceDocument({ snapshot }: { snapshot: InvoiceSnapshot }) 
                 </td>
               </tr>
               <tr>
-                <td style={{ ...cell, background: "#f7f2f3", fontWeight: 700 }}>Shipment No</td>
-                <td style={cell}>{dash(snapshot.shipment?.shipmentNo)}</td>
+                <td style={{ ...cell, background: "#f7f2f3", fontWeight: 700 }}>
+                  {snapshot.shipment?.shipmentNo ? "Shipment No" : "Courier"}
+                </td>
+                <td style={cell}>
+                  {snapshot.shipment?.shipmentNo
+                    ? snapshot.shipment.shipmentNo
+                    : dash(snapshot.shipment?.courierName || "India Post")}
+                </td>
               </tr>
               <tr>
-                <td style={{ ...cell, background: "#f7f2f3", fontWeight: 700 }}>AWB No</td>
+                <td style={{ ...cell, background: "#f7f2f3", fontWeight: 700 }}>
+                  {snapshot.shipment?.shipmentNo ? "AWB No" : "Tracking No"}
+                </td>
                 <td style={{ ...cell, fontFamily: "ui-monospace, monospace" }}>{dash(snapshot.shipment?.awbNo)}</td>
               </tr>
             </tbody>

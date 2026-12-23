@@ -7,6 +7,7 @@ import {
 } from "@/lib/business";
 import { mapOrder } from "@/lib/erp-mapping";
 import { orderLookupFilter } from "@/lib/order-ref";
+import { isShiprocketActive } from "@/lib/shipping-settings";
 import { summariseOrder } from "@/lib/order-summary";
 import { InvoiceModel, InvoiceSequenceModel } from "@/models/web/invoice.model";
 import { OrderModel } from "@/models/erp/order.model";
@@ -182,6 +183,27 @@ function unitLabel(label: BarcodeProduct | undefined, qty: number): string | nul
   return raw;
 }
 
+function invoiceShipmentFromOrder(order: {
+  shipping?: Order["shipping"] | AnyDoc | null;
+  awbNo?: string | null;
+  courierName?: string | null;
+}): InvoiceSnapshot["shipment"] {
+  const ship = (order.shipping ?? {}) as NonNullable<Order["shipping"]>;
+  const isIndiaPost = ship.provider === "india_post";
+  const shipmentNo = isIndiaPost
+    ? null
+    : ship.shiprocketShipmentId != null
+      ? String(ship.shiprocketShipmentId)
+      : ship.shiprocketOrderId != null
+        ? String(ship.shiprocketOrderId)
+        : null;
+  return {
+    shipmentNo,
+    awbNo: ship.awbNo ?? order.awbNo ?? null,
+    courierName: ship.courierName ?? order.courierName ?? null,
+  };
+}
+
 function addressOf(customer: AnyDoc | null, orderAddress: Address): { billing: Address; shipping: Address } {
   const shipping = orderAddress;
   const list: Address[] = Array.isArray(customer?.addresses) ? (customer!.addresses as Address[]) : [];
@@ -312,17 +334,7 @@ export async function buildInvoiceSnapshot(
   }
   const summary = summariseOrder(order, { amountPaid: paidSoFar(doc, 0), gstRates });
 
-  const ship = (order.shipping ?? {}) as NonNullable<Order["shipping"]>;
-  const shipment = {
-    shipmentNo:
-      ship.shiprocketShipmentId != null
-        ? String(ship.shiprocketShipmentId)
-        : ship.shiprocketOrderId != null
-          ? String(ship.shiprocketOrderId)
-          : null,
-    awbNo: ship.awbNo ?? order.awbNo ?? null,
-    courierName: ship.courierName ?? order.courierName ?? null,
-  };
+  const shipment = invoiceShipmentFromOrder(order);
 
   // Bill-level discount is spread across the lines so the tax table reconciles with the amount paid.
   const itemAmountTotal =
@@ -485,11 +497,16 @@ export async function buildShippingInvoice(orderNo: string): Promise<ShippingInv
     deliveryAddress: order.shippingAddress,
     shipment: {
       salesOrderNo: order.orderNo,
-      shipmentNo: ship.shiprocketShipmentId != null ? String(ship.shiprocketShipmentId) : null,
-      courierName: ship.courierName ?? order.courierName ?? "Shiprocket",
+      shipmentNo:
+        ship.provider === "india_post"
+          ? null
+          : ship.shiprocketShipmentId != null
+            ? String(ship.shiprocketShipmentId)
+            : null,
+      courierName: ship.courierName ?? order.courierName ?? (isShiprocketActive() ? "Shiprocket" : "India Post"),
       awbNo: ship.awbNo ?? order.awbNo ?? null,
       trackingId: ship.awbNo ?? order.awbNo ?? null,
-      handoverTo: "Shiprocket",
+      handoverTo: ship.provider === "india_post" || !isShiprocketActive() ? "India Post" : "Shiprocket",
       origin: origin || null,
       destination: destination || null,
       pickupRequested: ship.pickupRequested === true,
@@ -563,6 +580,28 @@ export async function getInvoice(orderRef: string) {
     if (refreshed) {
       snapshot = { ...refreshed, invoiceNo, invoiceDate, status };
       await InvoiceModel(conn).updateOne({ _id: doc._id }, { $set: { snapshot } });
+    }
+  } else {
+    const liveOrder = await OrderModel(conn)
+      .findOne({ orderNo: String(doc.orderNo) })
+      .select("shipping awbNo courierName")
+      .lean<AnyDoc>();
+    if (liveOrder) {
+      const nextShipment = invoiceShipmentFromOrder({
+        shipping: liveOrder.shipping,
+        awbNo: typeof liveOrder.awbNo === "string" ? liveOrder.awbNo : null,
+        courierName: typeof liveOrder.courierName === "string" ? liveOrder.courierName : null,
+      });
+      if (
+        nextShipment.shipmentNo !== snapshot.shipment?.shipmentNo ||
+        nextShipment.awbNo !== snapshot.shipment?.awbNo ||
+        nextShipment.courierName !== snapshot.shipment?.courierName
+      ) {
+        snapshot = { ...snapshot, shipment: nextShipment };
+        await InvoiceModel(conn)
+          .updateOne({ _id: doc._id }, { $set: { "snapshot.shipment": nextShipment } })
+          .catch(() => undefined);
+      }
     }
   }
   return {
