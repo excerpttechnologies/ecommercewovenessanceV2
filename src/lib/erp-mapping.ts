@@ -229,6 +229,8 @@ export const BARCODE_LABEL_FIELDS = {
   supplierId: "supplierId",
   imageUrl: "imageUrl", // 86%; see src/lib/erp-images.ts
   filePath: "filePath", // rare upload path; second image candidate
+  stockDate: "stockDate",
+  stockAge: "stockAge",
   createdAt: "createdAt",
   updatedAt: "updatedAt",
 } as const;

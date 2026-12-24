@@ -37,6 +37,7 @@ import {
   minimumLengthForProductType,
   positiveBarcodeQuantityMatch,
 } from "@/lib/barcode-quantity";
+import { isLabelWithinStockAge, STOCK_AGE_PROJECTION, withinStockAgeMatch } from "@/lib/barcode-age";
 import { isOwnProductImage } from "@/lib/image-matcher";
 import type { AnyDoc } from "@/models/_util";
 import {
@@ -351,7 +352,7 @@ export class MongoProductRepository implements ProductRepository {
         ],
       };
       if (params.inStock) {
-        exactBarcodeFilter.$and = [{ [B.status]: "IN_STOCK" }, positiveBarcodeQuantityMatch()];
+        exactBarcodeFilter.$and = [{ [B.status]: "IN_STOCK" }, positiveBarcodeQuantityMatch(), withinStockAgeMatch()];
       }
       const exactBarcodeLabels = await db.collection(ERP_BARCODE_COLLECTIONS.labels).find(exactBarcodeFilter, {
         projection: {
@@ -371,6 +372,7 @@ export class MongoProductRepository implements ProductRepository {
           image: 1,
           filePath: 1,
           [B.status]: 1,
+          ...STOCK_AGE_PROJECTION,
         }
       }).toArray();
 
@@ -395,6 +397,7 @@ export class MongoProductRepository implements ProductRepository {
 
         const inStockLabels = exactBarcodeLabels.filter((l) =>
           String(l[B.status] ?? "").toUpperCase() === "IN_STOCK"
+          && isLabelWithinStockAge(l)
           && (!params.inStock || hasPositiveBarcodeQuantity(l)),
         );
         const bQty = inStockLabels.reduce((sum, label) => sum + readBarcodeQuantity(label), 0);
@@ -495,11 +498,13 @@ export class MongoProductRepository implements ProductRepository {
               [B.uom]: 1,
               [B.uomType]: 1,
               [B.status]: 1,
+              ...STOCK_AGE_PROJECTION,
             }
           }).toArray();
 
           const inStockP = pLabels.filter((label) =>
             String(label[B.status] ?? "").toUpperCase() === "IN_STOCK"
+            && isLabelWithinStockAge(label)
             && (!params.inStock || hasPositiveBarcodeQuantity(label)),
           );
           const pQty = inStockP.reduce((sum, label) => sum + readBarcodeQuantity(label), 0);
@@ -579,7 +584,7 @@ export class MongoProductRepository implements ProductRepository {
     // -------------------------------------------------------------
     let matchingBarcodes: string[] = [];
     if (rawQuery) {
-      const labelMatches = await db.collection(ERP_BARCODE_COLLECTIONS.labels).find({
+      const textQuery = {
         $or: [
           { [B.barcode]: queryRx },
           { [B.oldBarcode]: queryRx },
@@ -589,7 +594,11 @@ export class MongoProductRepository implements ProductRepository {
           { [B.printDescription]: queryRx },
           { [B.designNo]: queryRx },
         ],
-      }, { projection: { [B.barcode]: 1 } }).limit(200).toArray();
+      };
+      const labelMatches = await db.collection(ERP_BARCODE_COLLECTIONS.labels).find(
+        params.inStock ? { $and: [textQuery, withinStockAgeMatch()] } : textQuery,
+        { projection: { [B.barcode]: 1 } },
+      ).limit(200).toArray();
 
       matchingBarcodes = [...new Set(labelMatches.map((l) => String(l[B.barcode] ?? "")).filter(Boolean))];
     }
@@ -664,6 +673,7 @@ export class MongoProductRepository implements ProductRepository {
                     [B.barcode]: { $in: chunk },
                     [B.status]: "IN_STOCK",
                   },
+                  withinStockAgeMatch(),
                   ...(params.inStock ? [positiveBarcodeQuantityMatch()] : []),
                 ],
               },
@@ -677,6 +687,7 @@ export class MongoProductRepository implements ProductRepository {
                     imageUrl: 1,
                     image: 1,
                     filePath: 1,
+                    ...STOCK_AGE_PROJECTION,
                   },
                 },
               ).toArray(),
@@ -687,6 +698,7 @@ export class MongoProductRepository implements ProductRepository {
 
     const labelsByBarcode = new Map<string, AnyDoc[]>();
     for (const l of inStockLabels) {
+      if (!isLabelWithinStockAge(l)) continue;
       const b = String(l[B.barcode] ?? "");
       let arr = labelsByBarcode.get(b);
       if (!arr) {
@@ -1049,6 +1061,7 @@ export class MongoProductRepository implements ProductRepository {
               filePath: 1,
               itemId: 1,
               businessId: 1,
+              ...STOCK_AGE_PROJECTION,
             },
           }
         ).toArray(),
@@ -1068,9 +1081,10 @@ export class MongoProductRepository implements ProductRepository {
         ),
       ]);
 
-      const label = labels.find(hasPositiveBarcodeQuantity) || labels.find((l) => l[B.status] === "IN_STOCK") || labels[0];
+      const eligibleLabels = labels.filter((l) => l[B.status] === "IN_STOCK" && isLabelWithinStockAge(l));
+      const label = eligibleLabels.find(hasPositiveBarcodeQuantity) || eligibleLabels[0] || labels[0];
       if (label && ecom) {
-        const totalQty = labels.reduce((sum, l) => sum + (l[B.status] === "IN_STOCK" ? readBarcodeQuantity(l) : 0), 0);
+        const totalQty = eligibleLabels.reduce((sum, l) => sum + readBarcodeQuantity(l), 0);
         const mrp = Number(label[B.retailPrice]) || 0;
         const offer = Number(label[B.offerPrice]) || null;
         const sellingPrice = offer && offer > 0 && offer < mrp ? offer : mrp;
@@ -1141,7 +1155,7 @@ export class MongoProductRepository implements ProductRepository {
 
         if (barcodes.length === 0) return null;
 
-        const inStockLabels = await db.collection(ERP_BARCODE_COLLECTIONS.labels).find(
+        const rawInStockLabels = await db.collection(ERP_BARCODE_COLLECTIONS.labels).find(
           { [B.barcode]: { $in: barcodes }, [B.status]: "IN_STOCK" },
           {
             projection: {
@@ -1157,10 +1171,13 @@ export class MongoProductRepository implements ProductRepository {
               imageUrl: 1,
               image: 1,
               filePath: 1,
+              ...STOCK_AGE_PROJECTION,
             },
             limit: 20,
           }
         ).toArray();
+
+        const inStockLabels = rawInStockLabels.filter((l) => isLabelWithinStockAge(l));
 
         const specificLabel = inStockLabels.find((l) => String(l[B.barcode]).toUpperCase() === upperSku);
         const totalQty = specificLabel
@@ -1261,6 +1278,7 @@ export class MongoProductRepository implements ProductRepository {
             filePath: 1,
             itemId: 1,
             businessId: 1,
+            ...STOCK_AGE_PROJECTION,
           },
         }
       ).toArray();
@@ -1320,8 +1338,9 @@ export class MongoProductRepository implements ProductRepository {
           continue;
         }
 
-        const label = bLabels.find(hasPositiveBarcodeQuantity) || bLabels.find((l) => l[B.status] === "IN_STOCK") || bLabels[0];
-        const totalQty = bLabels.reduce((sum, l) => sum + (l[B.status] === "IN_STOCK" ? readBarcodeQuantity(l) : 0), 0);
+        const eligibleLabels = bLabels.filter((l) => l[B.status] === "IN_STOCK" && isLabelWithinStockAge(l));
+        const label = eligibleLabels.find(hasPositiveBarcodeQuantity) || eligibleLabels[0] || bLabels[0];
+        const totalQty = eligibleLabels.reduce((sum, l) => sum + readBarcodeQuantity(l), 0);
 
         const mrp = (label && Number(label[B.retailPrice])) || Number(ecom?.barcodePriceOverride) || 0;
         const offer = label && Number(label[B.offerPrice]) ? Number(label[B.offerPrice]) : null;
@@ -1803,8 +1822,13 @@ export class MongoProductRepository implements ProductRepository {
         chunks.map((chunk) =>
           db.collection<AnyDoc>(ERP_BARCODE_COLLECTIONS.labels).find(
             {
-              [B.barcode]: { $in: chunk },
-              [B.status]: "IN_STOCK",
+              $and: [
+                {
+                  [B.barcode]: { $in: chunk },
+                  [B.status]: "IN_STOCK",
+                },
+                withinStockAgeMatch(),
+              ],
             },
             {
               projection: {
@@ -1820,6 +1844,7 @@ export class MongoProductRepository implements ProductRepository {
                 imageUrl: 1,
                 image: 1,
                 filePath: 1,
+                ...STOCK_AGE_PROJECTION,
               },
             },
           ).toArray(),
@@ -1829,6 +1854,7 @@ export class MongoProductRepository implements ProductRepository {
 
     const labelsByBarcode = new Map<string, AnyDoc[]>();
     for (const label of inStockLabels) {
+      if (!isLabelWithinStockAge(label)) continue;
       const code = normalizeBarcode(String(label[B.barcode] ?? ""));
       if (!code) continue;
       let list = labelsByBarcode.get(code);

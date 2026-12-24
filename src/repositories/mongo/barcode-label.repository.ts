@@ -594,7 +594,7 @@
 //       { $project: PROJECTION },
 //       ...JOIN_STAGES,
 //     ]);
-//     const { items } = this.hydrate(docs);
+//     const { items } = this.hydrate(docs.filter((doc) => isLabelWithinStockAge(doc)));
 //     const byBarcode = new Map<string, BarcodeProduct>();
 //     for (const item of items) if (!byBarcode.has(item.barcode)) byBarcode.set(item.barcode, item);
 //     return uniqueBarcodes.flatMap((barcode) => {
@@ -626,6 +626,7 @@ import {
 } from "@/lib/erp-mapping";
 import { barcodeImageUrl, mapLimit, resolveRecordImage } from "@/lib/erp-images";
 import { barcodeQuantityExpression, MIN_PIECE_QUANTITY } from "@/lib/barcode-quantity";
+import { isLabelWithinStockAge, withinStockAgeMatch } from "@/lib/barcode-age";
 import { env } from "@/lib/env";
 import { isNewArrivalSeriesCode, NEW_ARRIVAL_SERIES_REGEX } from "@/lib/new-arrivals";
 import { escapeRegex } from "@/lib/utils";
@@ -888,6 +889,7 @@ export function buildBarcodeMatch(params: BarcodeListParams): FilterQuery<AnyDoc
   if (params.availableOnly) {
     and.push({ [B.status]: "IN_STOCK" });
     and.push({ $expr: { $gte: [barcodeQuantityExpression(), MIN_PIECE_QUANTITY] } });
+    and.push(withinStockAgeMatch());
   }
   if (params.minFabricLength != null) {
     and.push({ $expr: { $gte: [barcodeQuantityExpression(), params.minFabricLength] } });
@@ -1804,7 +1806,7 @@ export class MongoBarcodeLabelRepository implements BarcodeLabelRepository {
       { $project: PROJECTION },
       ...JOIN_STAGES,
     ]);
-    const { items } = this.hydrate(docs);
+    const { items } = this.hydrate(docs.filter((doc) => isLabelWithinStockAge(doc)));
     await this.applyImportedPrintDescriptions(items);
     await this.markSilkCertified(items);
     const byBarcode = new Map<string, BarcodeProduct>();
